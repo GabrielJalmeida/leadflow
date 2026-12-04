@@ -1,52 +1,801 @@
-# LeadFlow
+<div align="center">
 
-LeadFlow é um aplicativo local de prospecção B2B para freelancers e agências digitais. Ele busca empresas, reúne evidências sobre oportunidades de venda de sites e acompanha contato, follow-up, briefing e proposta.
+# LeadFlow Agent
 
-**Versão:** `0.2.0a1` (alpha). **Estado:** executável Windows x64 confirmado pelo proprietário na sua instalação. O desenvolvimento do agente comercial começa na Fase F. Consulte o [Plano Mestre v4](docs/LEADFLOW_PLANO_MESTRE_v4.md).
+### Evidence-driven lead research, qualification and sales workflow for digital-service opportunities.
 
-## Abrir no Windows
+**Local-first · BYOK · Open source · Explainable scoring · Sales-oriented · Security-aware**
 
-1. Na página de [Releases](https://github.com/GabrielJalmeida/leadflow/releases), procure o ZIP portátil Windows x64. Se o ZIP ainda não estiver publicado, gere-o pelos passos abaixo.
-2. Extraia todo o ZIP. Mantenha a pasta `_internal` junto de `LeadFlow.exe` e abra o executável.
-3. O painel abre em `http://127.0.0.1:8765`. Use **Instalação e backup** para configurar provedores e conferir a base ativa.
+![Status](https://img.shields.io/badge/status-alpha-orange)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Desktop](https://img.shields.io/badge/desktop-Windows%20x64-0078D4)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Architecture](https://img.shields.io/badge/architecture-local--first-informational)
+![BYOK](https://img.shields.io/badge/providers-BYOK-blueviolet)
 
-O pacote portátil inclui o runtime. Para **gerar** o ZIP no Windows, instale Python 3.12 x64 e Node.js 22 LTS, abra o CMD na raiz do projeto e execute:
+**Current version:** `v0.2.0-alpha.1` (`0.2.0a1` package version)
+
+**Current focus:** desktop alpha and the transition to an assisted commercial agent
+
+</div>
+
+---
+
+## Table of contents
+
+- [What is LeadFlow?](#what-is-leadflow)
+- [Current product focus](#current-product-focus)
+- [Project status](#project-status)
+- [Sales workflow](#sales-workflow)
+- [AI and prompt personalization](#ai-and-prompt-personalization)
+- [Architecture](#architecture)
+- [Intelligence layers](#intelligence-layers)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Quick start](#quick-start)
+- [Search profiles](#search-profiles)
+- [Raw Discovery / Leads brutos](#raw-discovery--leads-brutos)
+- [Advanced filters](#advanced-filters)
+- [Runtime safety](#runtime-safety)
+- [Providers](#providers)
+- [Security model](#security-model)
+- [Testing](#testing)
+- [Roadmap](#roadmap)
+- [Product direction](#product-direction)
+
+---
+
+## What is LeadFlow?
+
+LeadFlow is an open-source **lead research, qualification and opportunity intelligence application** designed to find real businesses, investigate them, verify evidence, audit their digital presence and explain **why a company may be a strong commercial opportunity**.
+
+It has now expanded beyond discovery into a local-first sales workflow: persistent lead lifecycle, contact queue, batch queueing, follow-ups, sales pipeline, reusable prompts and AI-assisted preparation of site concepts, visual concepts and prototypes.
+
+It is not a static lead database and it does not assume that one search result equals one company.
+
+LeadFlow works more like a research analyst and sales workspace:
+
+```text
+Goal
+  ↓
+Plan search queries
+  ↓
+Search public evidence
+  ↓
+Extract real businesses
+  ↓
+Deduplicate + resolve identity
+  ↓
+Investigate uncertain data
+  ↓
+Audit website / browser UX / visual quality
+  ↓
+Classify opportunity
+  ↓
+Rank + explain + persist
+  ↓
+Manage lead lifecycle
+  ↓
+Queue contacts + follow-ups + sales stages
+  ↓
+Prepare proposals / concepts with AI
+```
+
+The project started from a practical problem: manually prospecting local businesses for web-development services one by one. The current product is therefore optimized first for **the operator who needs to find, contact and follow up with many potential clients without repeating the same manual work every day**.
+
+> **Core safety rule:** false association is worse than missing information.
+
+If LeadFlow is unsure whether a website, phone number or social profile really belongs to the intended company, it prefers to keep the field unresolved instead of attaching potentially wrong data.
+
+---
+
+## Current product focus
+
+The desktop alpha covers the daily prospecting workflow, from identifying businesses to preparing the next sales action. The Windows x64 build has been run successfully by the project owner.
+
+| Workspace | What it does |
+|---|---|
+| **Descobrir** | Searches by segment and region, with live progress, reviewable evidence and partial results. |
+| **Revisar and Pipeline** | Qualifies leads and tracks their sales stage, with reversible actions and interaction history. |
+| **Hoje and follow-ups** | Surfaces upcoming and overdue sales actions. |
+| **Proposals and prototypes** | Stores briefs, proposals and preview links. Opens the selected AI with a prepared prompt. |
+
+LeadFlow can prepare WhatsApp messages and queue contacts for review. The operator sends the message and records the outcome.
+
+---
+
+## Why LeadFlow is different
+
+Traditional lead scrapers often optimize for quantity. LeadFlow is being built around **evidence quality, identity safety, commercial context and operational memory**.
+
+| Traditional approach | LeadFlow |
+|---|---|
+| Search result = lead | Search result = evidence |
+| Missing website = automatically good lead | Website state must be investigated |
+| Same business name = same company | Identity requires corroborating evidence |
+| One generic score | Separate identity, technical, UX, visual and opportunity signals |
+| Re-search everything | Persistent cache + business memory + lifecycle |
+| Provider failures crash the run | Retries, budgets, circuit breakers and partial completion |
+| Fixed lead criteria | Search profiles + advanced filters |
+| Forget what happened yesterday | Persistent contact, follow-up and sales state |
+| Contact one lead at a time | Batch queue + operator workflow |
+| One fixed AI workflow | Editable prompts + AI choice per task |
+
+---
+
+## Project status
+
+LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. Research, qualification and the sales workspace are implemented. The next development phase is assisted commercial automation.
+
+The validation work exists to answer two separate questions:
+
+1. **Can LeadFlow find enough relevant companies?**
+2. **When it returns a lead, can the user trust the identity, contact route, website attribution and commercial opportunity?**
+
+A request for 10 leads is treated as a real fulfillment target, but the application does not fabricate weak results merely to reach `10/10`. When the requested number cannot be reached safely, the UI exposes the partial result and the observed candidate/rejection counts.
+
+### Implemented product capabilities
+
+| Capability | Status |
+|---|:---:|
+| Search planning | ✅ |
+| Web discovery | ✅ |
+| Local/business discovery | ✅ |
+| Structured business extraction | ✅ |
+| Deduplication | ✅ |
+| Conservative entity resolution | ✅ |
+| Lead Investigator | ✅ |
+| Persistent search cache | ✅ |
+| Persistent lead memory | ✅ |
+| Data-quality guardrails | ✅ |
+| Website technical audit | ✅ |
+| Browser / mobile UX audit | ✅ |
+| Screenshot generation | ✅ |
+| Multimodal visual intelligence | ✅ |
+| Opportunity Intelligence | ✅ |
+| Search profiles | ✅ |
+| Advanced filters | ✅ |
+| Runtime budgets | ✅ |
+| Circuit breakers | ✅ |
+| Cancellation | ✅ |
+| Provider capability registry | ✅ |
+| SQLite persistence + migrations | ✅ |
+| Local FastAPI application API | ✅ |
+| React/TypeScript frontend | ✅ Functional |
+| Lead lifecycle | ✅ |
+| Contact queue | ✅ |
+| Batch queueing | ✅ |
+| Manual operator mode | ✅ |
+| Follow-ups | ✅ |
+| Sales pipeline | ✅ |
+| Restorable lead states | ✅ |
+| Prompt personalization | ✅ |
+| AI selection per task | ✅ |
+| Site / visual / prototype prompt preparation | ✅ |
+| Proposals, briefs and previews in SQLite | ✅ |
+| Windows x64 portable build | ✅ |
+| Windows credential vault, backup and restore | ✅ |
+| Automated response detection | 🕒 Later |
+| Cloud accounts / login | 🕒 Later |
+| Billing / subscriptions | 🕒 Later |
+| Automated outreach | 🕒 Later / controlled |
+
+---
+
+## Sales workflow
+
+The operational layer is designed around the daily prospecting loop rather than a traditional CRM-first model.
+
+### Lead lifecycle
+
+A lead can move through these states:
+
+```text
+NEW
+ ↓
+ACCEPTED
+ ↓
+QUEUED
+ ↓
+CONTACTED
+ ↓
+AWAITING_RESPONSE
+ ↓
+RESPONDED
+ ↓
+PROPOSAL_SENT
+ ↓
+NEGOTIATING
+ ↓
+WON / LOST
+```
+
+Operational states such as `IGNORED` and `HIDDEN` are also supported and remain reversible.
+
+### Persistent contact queue
+
+The queue supports:
+
+- adding one lead or multiple selected leads;
+- opening the next lead for manual contact;
+- moving to previous/next items;
+- marking a lead as contacted and advancing;
+- skipping a lead without deleting it;
+- keeping queue state in SQLite.
+
+The queue is intentionally **not an automatic sender**. The user remains responsible for the final send action.
+
+### Follow-ups
+
+Follow-ups are stored against the lead, with a scheduled date/time and note. This makes the daily workflow explicit instead of relying on memory:
+
+```text
+Contacted
+  ↓
+Schedule follow-up
+  ↓
+Follow-up due
+  ↓
+Review
+  ↓
+Contact again / respond / propose / close
+```
+
+### Persistent memory between searches
+
+LeadFlow keeps a local memory of businesses and their operational state so repeated searches can avoid recycling the same already-processed companies.
+
+This allows the intended workflow:
+
+```text
+Monday    → find + contact new businesses
+Tuesday   → search again → prioritize businesses not already processed
+Wednesday → continue from the remaining pool
+```
+
+The goal is not to guarantee infinite unique leads; the system must still respect relevance, identity and quality constraints.
+
+---
+
+## AI and prompt personalization
+
+The frontend includes a dedicated configuration area for personalizing the operator workflow.
+
+### Editable message template
+
+A global message template can be configured once and then reused across leads. Individual contact preparation can still override the template when needed.
+
+### Editable AI prompts
+
+Separate prompt templates are available for:
+
+- site / copy concepts;
+- visual/image concepts;
+- prototype/site generation.
+
+The prompts can use lead variables so the same template can be adapted to each company automatically.
+
+### Supported prompt variables
+
+```text
+{{name}}
+```
+
+Public business name used for personalization.
+
+```text
+{{segment}}
+```
+
+Business segment/niche used in the search.
+
+```text
+{{city}}
+```
+
+Lead city.
+
+```text
+{{state}}
+```
+
+Lead state / UF.
+
+```text
+{{opportunity_type}}
+```
+
+Commercial opportunity inferred by LeadFlow, such as `NEW_SITE`, `REBUILD`, `REDESIGN` or `OPTIMIZATION`.
+
+```text
+{{lead_context}}
+```
+
+Consolidated lead context available to the prompt, including identity, evidence, contact and opportunity signals.
+
+### AI selection
+
+The application keeps AI selection task-specific rather than forcing one provider for everything. The operator can configure separate choices for text, images and prototype/site work.
+
+LeadFlow does not require a single AI vendor for the entire sales workflow.
+
+---
+
+## Architecture
+
+```mermaid
+
+flowchart TD
+
+    A[Search Goal] --> B[Query Planner]
+
+    B --> C[Search Provider]
+
+    C --> D[Evidence]
+
+    D --> E[Business Extractor]
+
+    E --> F[Quality Gate]
+
+    F --> G[Deduplication]
+
+    G --> H[Entity Resolution]
+
+    H --> I{Investigate?}
+
+    I -- Yes --> J[Lead Investigator]
+
+    I -- No --> K[Lead Memory]
+
+    J --> K
+
+    K --> L{Website known?}
+
+    L -- Yes --> M[HTTP Website Audit]
+
+    M --> N[Browser / UX Audit]
+
+    N --> O[Visual Intelligence]
+
+    L -- No --> P[Opportunity Intelligence]
+
+    O --> P
+
+    P --> Q[Profiles + Filters]
+
+    Q --> R[Ranked Leads]
+
+    R --> S[(SQLite)]
+
+    R --> T[CSV / JSON]
+
+    R --> U[Local FastAPI]
+
+    U --> V[React Workspace]
+
+    V --> W[Queue / Follow-up / Pipeline]
+
+    W --> X[AI Prompt Preparation]
+
+```
+
+### Architectural principles
+
+- **Evidence before assumptions** — external search data is treated as evidence, not truth.
+- **Identity before enrichment** — a candidate field is not attached until it plausibly belongs to the same business.
+- **Independent intelligence layers** — technical health, browser UX, visual quality and commercial opportunity remain separate.
+- **Local-first** — research and sales state live locally in SQLite.
+- **BYOK** — users bring their own provider credentials.
+- **Bounded execution** — agents operate inside explicit runtime budgets.
+- **Provider portability** — business logic depends on capabilities, not one vendor.
+- **Reversible operations** — hiding, ignoring and other organizational actions should not silently destroy lead history.
+- **Safe failure** — partial useful results are preferable to runaway retries or hard crashes.
+
+---
+
+## Intelligence layers
+
+LeadFlow intentionally avoids collapsing everything into one misleading score.
+
+### 1. Identity Confidence
+
+Answers:
+
+> **Are these details really about the same business?**
+
+Identity states:
+
+```text
+UNVERIFIED
+MATCHED
+PROBABLE_MATCH
+AMBIGUOUS
+MISMATCH
+```
+
+Strong signals include normalized phone numbers, domains and consistent social/business evidence. Same name alone is not enough.
+
+---
+
+### 2. Website Technical Health
+
+The HTTP auditor measures objective website signals such as:
+
+- HTTP response status;
+- HTTPS;
+- redirects;
+- response time;
+- `<title>`;
+- meta description;
+- viewport configuration;
+- forms;
+- phone links;
+- email links;
+- WhatsApp links.
+
+This produces a **technical score**, not an SEO score and not an aesthetic judgment.
+
+---
+
+### 3. Browser / UX Health
+
+With the optional Playwright capability, LeadFlow opens the website in a real Chromium browser and can observe:
+
+- mobile horizontal overflow;
+- visible contact CTAs;
+- WhatsApp / telephone actions;
+- basic navigation presence;
+- JavaScript/page errors;
+- desktop rendering;
+- mobile rendering;
+- full-page screenshots.
+
+This produces a deterministic **Browser UX score**.
+
+---
+
+### 4. Visual Quality
+
+Desktop and mobile screenshots can optionally be reviewed by a multimodal model.
+
+Visual Intelligence evaluates visible presentation dimensions such as:
+
+- overall presentation;
+- desktop quality;
+- mobile quality;
+- modernity;
+- visual hierarchy;
+- brand coherence;
+- readability;
+- visible conversion clarity;
+- model confidence.
+
+A visual score is **subjective AI-assisted analysis**. It cannot overwrite HTTP facts, identity evidence or browser measurements.
+
+---
+
+### 5. Opportunity Intelligence
+
+LeadFlow converts verified evidence into an explainable commercial hypothesis.
+
+Current opportunity types:
+
+| Type | Meaning |
+|---|---|
+| `NEW_SITE` | No official website was identified after bounded investigation |
+| `REBUILD` | Existing website has severe availability/technical problems |
+| `REDESIGN` | Existing site works but shows strong modernization potential |
+| `OPTIMIZATION` | Site has a reasonable base with visible improvement opportunities |
+| `REVIEW_NEEDED` | More evidence or human review is required |
+| `LOW_OPPORTUNITY` | Current evidence indicates weak fit for the selected goal |
+
+LeadFlow also distinguishes:
+
+```text
+READY   → identity confidence is sufficient for action
+VERIFY  → review identity/evidence before approaching the business
+```
+
+A company with a broken site may be a stronger commercial opportunity than a company with no site at all — but only when LeadFlow has enough confidence that the site really belongs to that company.
+
+---
+
+## Fulfillment and quality validation
+
+If the operator requests `N` leads, LeadFlow attempts to return `N` **eligible** results, not merely `N` raw records.
+
+The discovery stage tracks:
+
+```text
+requested
+unique candidates
+prequalified candidates
+filter rejections
+final returned leads
+```
+
+When the result is partial, the UI exposes the shortage rather than presenting a false success state.
+
+---
+
+## Requirements
+
+### Core
+
+- Python **3.11+**
+- SQLite (included with Python)
+- API keys only for the providers you choose to use
+
+The core intentionally relies heavily on the Python standard library.
+
+### Optional browser auditing
+
+- Playwright
+- Chromium runtime
+
+### Frontend development
+
+- Node.js / npm
+- React 19
+- TypeScript
+- Vite
+
+See `frontend/package.json` for the exact frontend dependency set.
+
+---
+
+## Installation
+
+### Windows desktop
+
+1. Look for the portable Windows x64 ZIP in [GitHub Releases](https://github.com/GabrielJalmeida/leadflow/releases). You can also build it from source using the command below.
+2. Extract the whole ZIP. Keep `_internal` next to `LeadFlow.exe` and open the executable.
+3. Open **Instalação e backup** to configure your providers and check which database is active.
+
+The portable package includes its runtime. To **build** it, install Python 3.12 x64 and Node.js 22 LTS, then run this from the repository root in CMD:
 
 ```cmd
 scripts\build-windows.bat
 ```
 
-O ZIP e o SHA-256 são gerados em `dist\windows`. A [automação do GitHub](.github/workflows/windows-release.yml) é outra forma de empacotar. Veja o [guia de distribuição](docs/LEADFLOW_FASE_D_WINDOWS.md) para backup, atualização e diagnóstico.
+The portable ZIP and SHA-256 file are written to `dist\windows`.
 
-## Usar no dia a dia
+### Develop from source
 
-| Etapa | Onde trabalhar |
-| --- | --- |
-| Pesquisa | Em **Descobrir**, selecione segmento e região. Use descoberta livre ou qualificação com filtros. |
-| Revisão | Confira evidências, identidade, site e canais. Registre a análise e aceite ou arquive a oportunidade. |
-| Acompanhamento | Use **Hoje**, o Pipeline e o histórico para registrar contatos e próximos passos. |
-| Proposta | Salve briefing, rascunho e link de prévia no lead. Use os modelos personalizados para preparar conteúdo comercial. |
+Install the local API and frontend dependencies from the repository root:
 
-LeadFlow utiliza suas próprias chaves de API (BYOK). Tavily, Brave e Outscraper atendem à descoberta conforme a configuração. Gemini habilita recursos de IA. Os atalhos de WhatsApp preparam a mensagem para revisão e envio pelo operador. Para preencher prompts automaticamente nas IAs suportadas, carregue a [extensão opcional](docs/LEADFLOW_PATCH_03_PIPELINE_PROMPTS.md#prompts-e-preenchimento-na-ia).
-
-## Desenvolver pelo código
-
-Requer Python 3.11+ e uma versão de Node compatível com o Vite, recomendada a linha 22 LTS. Na raiz, instale a API e as dependências do frontend.
-
-```cmd
+```bash
 python -m pip install -e ".[api]"
 npm --prefix frontend ci
 ```
 
-No Windows, rode `scripts\build-desktop.bat` e depois `scripts\start-desktop.bat` para o modo integrado. Para desenvolvimento, rode `python -m leadflow_agent api` na raiz e `npm --prefix frontend run dev` em outro terminal. O Vite atende na porta 5173 e a API na 8765. Para auditoria de navegador no ambiente de desenvolvimento, use o extra `.[browser]` e instale o Chromium do Playwright.
+On Windows, use `scripts\build-desktop.bat` and `scripts\start-desktop.bat` for the integrated app. For frontend development, run `python -m leadflow_agent api` in one terminal and `npm --prefix frontend run dev` in another. The API uses port 8765 and the Vite dev server uses 5173.
 
-## Dados e repositório
+### Browser / UX capability
 
-A instalação gerenciada usa `%LOCALAPPDATA%\LeadFlow` no Windows. Se você veio da versão pelo código, use **Instalação e backup** para verificar o SQLite ativo e restaurar a cópia da sua base, se necessário. As chaves existentes no cofre do usuário são reaproveitadas. Chaves que estavam somente no `.env` da versão pelo código podem ser cadastradas pelo painel do executável.
+```bash
+python -m pip install -e ".[browser]"
+python -m playwright install chromium
+```
 
-Publique o ZIP portátil como asset de uma Release. Mantenha no repositório o código e os arquivos reproduzíveis. Bancos, backups, credenciais, dados de leads, caches e builds ficam fora do histórico Git.
+The optional browser audit uses Chromium in source installations. The portable Windows build supports technical website auditing.
 
-- [Plano Mestre v4](docs/LEADFLOW_PLANO_MESTRE_v4.md)
-- [Arquitetura](docs/ARCHITECTURE.md) e [API local](docs/LOCAL_API.md)
-- [Instalação e backup](docs/LEADFLOW_FASE_C_ENTREGA.md)
-- [Changelog](CHANGELOG.md) e [licença MIT](LICENSE)
+---
+
+## Configuration
+
+The **Instalação e backup** panel checks provider connectivity and manages the local database, backups and restoration. On Windows, the managed data directory is `%LOCALAPPDATA%\LeadFlow`. Create a backup from this panel before moving or replacing a database.
+
+LeadFlow uses your own API keys. The Windows desktop can store them in the current user's DPAPI vault. Source installations also support local `.env` configuration. If you move from source to the portable app, check the active database and enter any provider keys previously available only in the source project's `.env`.
+
+Use **Configurações** for editable message and AI prompt templates. To enable optional prompt autofill, open the Chrome or Edge extension manager, enable developer mode and load the [browser extension](browser-extension/) as an unpacked extension. Review the prompt in the destination tab before submitting it.
+
+From a source installation, `python -m leadflow_agent setup` configures credentials and `python -m leadflow_agent doctor` checks the environment.
+
+---
+
+## Quick start
+
+### Basic search
+
+```bat
+python -m leadflow_agent search --segment "marcenaria" --city "Praia Grande" --state SP --limit 10 --provider tavily
+```
+
+### Search + bounded investigation
+
+```bat
+python -m leadflow_agent search --segment "marcenaria" --city "Praia Grande" --state SP --limit 10 --provider tavily --investigate --investigation-limit 3 --investigation-budget 2
+```
+
+### Full website intelligence stack
+
+```bat
+python -m leadflow_agent search --segment "marcenaria" --city "Praia Grande" --state SP --limit 10 --provider tavily --investigate --investigation-limit 3 --investigation-budget 2 --audit-websites --audit-limit 3 --browser-audit --browser-audit-limit 3 --visual-audit --visual-audit-limit 3
+```
+
+### Local API
+
+The local application API is served by FastAPI and binds to localhost for local use.
+
+```bash
+python -m leadflow_agent api
+```
+
+The React frontend can then use the local application API for search runs, lead lifecycle, queue, follow-ups and configuration.
+
+---
+
+## Search profiles
+
+List profiles:
+
+```bash
+python -m leadflow_agent profiles
+```
+
+Current profiles include:
+
+```text
+balanced
+website-sales
+new-site
+redesign
+visual-redesign
+ready-only
+instagram-first
+phone-first
+```
+
+Profiles are defaults. Advanced flags can override them.
+
+---
+
+## Advanced filters
+
+LeadFlow supports filtering by:
+
+- website state;
+- Instagram presence;
+- phone presence;
+- email presence;
+- `READY` / `VERIFY` state;
+- opportunity type;
+- minimum Opportunity Score;
+- maximum technical score;
+- maximum Browser UX score;
+- maximum Visual Quality score;
+- minimum visual confidence;
+- presence of any usable contact channel.
+
+When filters are restrictive, LeadFlow can build a larger candidate pool before filtering instead of pretending that the first `N` discovered businesses are valid matches.
+
+---
+
+## Runtime safety
+
+LeadFlow uses bounded execution rather than open-ended autonomous loops.
+
+Current controls include:
+
+- explicit search/LLM/audit budgets;
+- provider capability checks;
+- retries with backoff for transient errors;
+- circuit breakers;
+- cancellation;
+- partial-result reporting;
+- conservative URL/SSRF-oriented checks for website auditing;
+- prompts that treat web content as untrusted input.
+
+The local application also keeps the API bound to localhost for local workflows.
+
+---
+
+## Providers
+
+Current provider adapters include:
+
+```text
+Tavily      → web evidence
+Brave       → web + local/business discovery
+Outscraper  → local/business results
+Gemini      → planning, extraction, investigation and optional visual analysis
+```
+
+Provider availability depends on the keys configured in your installation.
+
+---
+
+## Security model
+
+LeadFlow is designed around the following boundaries:
+
+- secrets are not part of lead evidence;
+- provider credentials should remain local and redacted from public output;
+- web pages are treated as untrusted content;
+- website auditing uses SSRF-oriented safety checks;
+- browser auditing blocks private-network targets;
+- local APIs use host/origin safeguards;
+- lead identity is conservative by design;
+- user actions remain explicit for outreach.
+
+The application does **not** silently send outreach messages.
+
+---
+
+## Testing
+
+From a development checkout with the API dependencies installed:
+
+```bash
+python -m unittest discover -s tests -q
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+```
+
+The [Windows build workflow](.github/workflows/windows-release.yml) packages the desktop app and checks that it starts. The project keeps reusable test code with the application and documents the commands here.
+
+---
+
+## Roadmap
+
+| Phase | Scope |
+|---|---|
+| **A–D · Delivered** | Lead research and qualification, sales workspace, onboarding, credential protection and portable Windows packaging. |
+| **E · Skipped** | Formal commercial pilot. |
+| **F · Next** | An assisted commercial agent for drafting outreach, classifying replies, scheduling follow-ups and preparing proposals within explicit operator controls. Website production can follow once this flow is established. |
+
+---
+
+## Product direction
+
+The long-term goal is not to become another generic CRM or scraping dashboard.
+
+LeadFlow is being shaped around one high-value workflow:
+
+```text
+Find
+ ↓
+Understand
+ ↓
+Qualify
+ ↓
+Contact
+ ↓
+Follow up
+ ↓
+Prepare proposal
+ ↓
+Create site/visual concept
+ ↓
+Negotiate
+ ↓
+Win
+```
+
+The software should remove repetitive manual work while keeping the final commercial decisions in the operator's hands.
+
+The most important future metric is therefore not raw lead count. It is the efficiency and quality of the path from:
+
+> **new business discovered → meaningful contact → proposal → sale.**
+
+---
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
+
+---
+
+## Disclaimer
+
+LeadFlow is a research and workflow tool. Search results, AI outputs and commercial classifications require human judgment. The application should not be treated as an authoritative source of business identity, legal status, contact ownership or guaranteed commercial intent.
+
+## Raw Discovery / Leads brutos
+
+A busca oferece dois modos:
+
+- **Leads qualificados**: usa perfil, filtros, investigação e auditorias normalmente.
+- **Leads brutos / sem filtros**: retorna candidatos descobertos do segmento/local para inspeção manual, sem aplicar os filtros comerciais do perfil e sem gastar recursos com investigação/auditorias profundas. Sanitização básica, deduplicação e exclusão de leads já presentes na biblioteca continuam ativas.
+
+Use o modo bruto quando a intenção for explorar a cobertura do segmento ou avaliar manualmente empresas que normalmente seriam descartadas pelo workflow de qualificação.

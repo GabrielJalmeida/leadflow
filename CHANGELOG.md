@@ -1,3 +1,8 @@
+## README e limpeza do repositório
+
+- Restaurada a apresentação original do README com o estado atual do desktop, os comandos de uso e a Fase F.
+- Retirados os atalhos BAT antigos e a documentação histórica da árvore ativa. Os arquivos continuam recuperáveis pelo histórico Git.
+
 ## Consolidação das Fases A–D
 
 - Atualizado o README e reunido o handoff em `docs/LEADFLOW_PLANO_MESTRE_v4.md`.
