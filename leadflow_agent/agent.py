@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .dedupe import find_duplicate_key, lead_key, merge_leads
+from .dedupe import LeadIdentityIndex, lead_key, merge_leads
 from .enrichment import enrich_lead_from_web
 from .filters import LeadFilterSpec, assess_filter
 from .models import IdentityStatus, Lead, ResearchReport, SearchGoal, utc_now_iso
@@ -83,6 +83,7 @@ class LeadResearchAgent:
         fulfill_quota: bool = False,
         capture_replay: bool = False,
         excluded_lead_keys: set[str] | None = None,
+        known_leads: LeadIdentityIndex | None = None,
     ) -> ResearchReport:
         started = utc_now_iso()
         replay_snapshot = build_replay_snapshot(
@@ -97,8 +98,11 @@ class LeadResearchAgent:
             },
         ) if capture_replay else None
         cache_before = _cache_snapshot(self.web_search)
+        controller = self.run_controller
         plan = build_plan(goal, self.llm, max_queries=max_queries)
         unique: dict[str, Lead] = {}
+        discovered_identities = LeadIdentityIndex()
+        existing_leads_skipped = 0
         target_pool = goal.limit
         if lead_filter is not None and lead_filter.active:
             target_pool = min(1000, max(goal.limit, goal.limit * max(1, int(filter_pool_multiplier))))
@@ -144,7 +148,6 @@ class LeadResearchAgent:
         quality_rejected = 0
         invalid_fields_removed = 0
         errors: list[str] = []
-        controller = self.run_controller
         excluded_lead_keys = excluded_lead_keys or set()
 
         for query in plan.queries:
@@ -163,6 +166,10 @@ class LeadResearchAgent:
                 if len(unique) >= target_pool:
                     break
                 remaining = max(1, target_pool - len(unique))
+            controller.report_progress(
+                "discovery", completed=len(queries_executed), total=len(plan.queries),
+                candidates=len(unique), queries=len(queries_executed),
+            )
             queries_executed.append(query)
             found: list[Lead] = []
             stop_after_query = False
@@ -205,6 +212,8 @@ class LeadResearchAgent:
 
                 source_results_seen += len(hits)
                 web_found: list[Lead] = []
+                if hits and (self.lead_extractor is not None or hasattr(self.web_search, "heuristic_leads")):
+                    controller.report_progress("extraction", candidates=len(unique))
                 if hits and self.lead_extractor is not None:
                     try:
                         web_found = self.lead_extractor.extract_leads(
@@ -239,15 +248,20 @@ class LeadResearchAgent:
                     continue
                 if goal.require_phone and not lead.phone:
                     continue
-                key = lead_key(lead)
-                if key in excluded_lead_keys:
+                if (excluded_lead_keys and lead_key(lead) in excluded_lead_keys) or (
+                    known_leads is not None and known_leads.match(lead) is not None
+                ):
+                    existing_leads_skipped += 1
                     continue
-                duplicate_key = find_duplicate_key(unique, lead)
+                duplicate_key = discovered_identities.match(lead)
                 if duplicate_key is not None:
                     duplicates_removed += 1
                     merge_leads(unique[duplicate_key], lead)
+                    discovered_identities.put(duplicate_key, unique[duplicate_key])
                 else:
+                    key = str(len(unique))
                     unique[key] = lead
+                    discovered_identities.put(key, lead)
 
             if fulfill_quota:
                 preliminary_qualified = _preliminary_qualified_count(
@@ -256,6 +270,10 @@ class LeadResearchAgent:
                     lead_filter,
                 )
 
+            controller.report_progress(
+                "discovery", completed=len(queries_executed), total=len(plan.queries),
+                candidates=len(unique), queries=len(queries_executed),
+            )
             if stop_after_query:
                 break
 
@@ -264,7 +282,8 @@ class LeadResearchAgent:
         memory_hits = 0
         memory_fields_restored = 0
         memory_rejections_restored = 0
-        if self.lead_memory is not None:
+        if self.lead_memory is not None and leads:
+            controller.report_progress("memory", candidates=len(leads))
             for lead in leads:
                 try:
                     memory = self.lead_memory.hydrate(lead)
@@ -280,13 +299,14 @@ class LeadResearchAgent:
 
         if enrich_web and self.web_search is not None:
             candidates = leads if enrichment_limit is None else leads[: max(0, enrichment_limit)]
-            for lead in candidates:
-                if lead.website is None or not lead.socials:
-                    try:
-                        enrich_lead_from_web(lead, goal, self.web_search)
-                    except Exception as exc:
-                        from .models import Evidence
-                        lead.evidence.append(Evidence(source=self.web_search.name, kind="enrichment_error", detail=str(exc)))
+            candidates = [lead for lead in candidates if lead.website is None or not lead.socials]
+            for index, lead in enumerate(candidates):
+                controller.report_progress("enrichment", completed=index, total=len(candidates))
+                try:
+                    enrich_lead_from_web(lead, goal, self.web_search)
+                except Exception as exc:
+                    from .models import Evidence
+                    lead.evidence.append(Evidence(source=self.web_search.name, kind="enrichment_error", detail=str(exc)))
 
         # Preliminary score determines which candidates are worth spending a
         # bounded investigation budget on. Investigation is opt-in so a normal
@@ -320,7 +340,8 @@ class LeadResearchAgent:
                             max(cap, shortage + max(2, qualification_buffer)),
                         )
                 capture_selection(replay_snapshot, "investigation", ordered[:cap])
-                for lead in ordered[:cap]:
+                for index, lead in enumerate(ordered[:cap]):
+                    controller.report_progress("investigation", completed=index, total=min(cap, len(ordered)))
                     try:
                         investigation = self.investigator.investigate(
                             lead,
@@ -386,7 +407,8 @@ class LeadResearchAgent:
                     else:
                         cap = min(cap, shortage + 1)
                 capture_selection(replay_snapshot, "website_audit", audit_candidates[:cap])
-                for lead in audit_candidates[:cap]:
+                for index, lead in enumerate(audit_candidates[:cap]):
+                    controller.report_progress("website_audit", completed=index, total=min(cap, len(audit_candidates)))
                     try:
                         controller.consume(BudgetKind.WEBSITE_AUDIT)
                         outcome = self.website_auditor.audit(
@@ -419,7 +441,8 @@ class LeadResearchAgent:
                 browser_candidates = order_for_audit(browser_candidates, lead_filter)
                 cap = len(browser_candidates) if browser_audit_limit is None else max(0, int(browser_audit_limit))
                 capture_selection(replay_snapshot, "browser_audit", browser_candidates[:cap])
-                for lead in browser_candidates[:cap]:
+                for index, lead in enumerate(browser_candidates[:cap]):
+                    controller.report_progress("browser_audit", completed=index, total=min(cap, len(browser_candidates)))
                     try:
                         controller.consume(BudgetKind.BROWSER_AUDIT)
                         outcome = self.browser_auditor.audit(
@@ -460,7 +483,8 @@ class LeadResearchAgent:
                 visual_candidates = order_for_audit(visual_candidates, lead_filter)
                 cap = len(visual_candidates) if visual_audit_limit is None else max(0, int(visual_audit_limit))
                 capture_selection(replay_snapshot, "visual_audit", visual_candidates[:cap])
-                for lead in visual_candidates[:cap]:
+                for index, lead in enumerate(visual_candidates[:cap]):
+                    controller.report_progress("visual_audit", completed=index, total=min(cap, len(visual_candidates)))
                     try:
                         controller.consume(BudgetKind.VISUAL_AUDIT)
                         outcome = self.visual_auditor.audit(
@@ -486,6 +510,13 @@ class LeadResearchAgent:
                         errors.append(f"{lead.name}: visual audit failed: {exc}")
 
         capture_stage(replay_snapshot, "post_audits", leads)
+
+        if known_leads is not None:
+            new_leads = [lead for lead in leads if known_leads.match(lead) is None]
+            existing_leads_skipped += len(leads) - len(new_leads)
+            leads = new_leads
+
+        controller.report_progress("ranking")
 
         # Re-score after enrichment/investigation/audits because verified fields
         # and browser behaviour can materially change the opportunity score.
@@ -519,7 +550,14 @@ class LeadResearchAgent:
             ),
             reverse=True,
         )
+        eligible_count = len(leads)
         leads = leads[: goal.limit]
+        controller.report_progress("ranking", completed=filter_candidates_seen, total=filter_candidates_seen, eligible=eligible_count)
+
+        try:
+            controller.check_cancelled()
+        except RunCancelled:
+            pass
 
         if len(leads) < goal.limit and controller.stop_reason is None:
             controller.status = RunStatus.PARTIAL_RESULTS
@@ -571,6 +609,7 @@ class LeadResearchAgent:
             filter_rejected=filter_rejected,
             filter_rejection_reasons=filter_rejection_reasons,
             discovery_unique_candidates=len(unique),
+            existing_leads_skipped=existing_leads_skipped,
             discovery_prequalified=preliminary_qualified,
             run_status=controller.status.value,
             run_stop_reason=controller.stop_reason,

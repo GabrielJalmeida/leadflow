@@ -70,3 +70,19 @@ benchmarks.zip
 
 # TypeScript build metadata
 *.tsbuildinfo
+
+# Local desktop state and packaged distributions
+*.exe
+*.dpapi
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db-journal
+runtime.json
+desktop.lock
+LeadFlow_*.zip
+LeadFlow_*.cmd
+LeadFlow-*-windows-*.zip
+LeadFlow-*-windows-*.zip.sha256
+/frontend/vite.config.js
+/frontend/vite.config.d.ts

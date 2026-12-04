@@ -1,3 +1,23 @@
+## Consolidação das Fases A–D
+
+- Atualizado o README e reunido o handoff em `docs/LEADFLOW_PLANO_MESTRE_v4.md`.
+- Registrada a confirmação do executável no Windows do proprietário e a decisão de dispensar o piloto comercial E antes da Fase F.
+- Removidas as cópias geradas da configuração Vite. Mantidos a configuração TypeScript e os lockfiles.
+- Adicionada publicação opcional do ZIP portátil e do SHA-256 como pré-release do GitHub.
+
+## Unreleased — Fase D
+
+- Added portable Windows x64 packaging with an isolated build environment and a manually triggered Windows workflow.
+- Added a frozen executable check for startup, local assets, credential storage, data preservation and backup restoration.
+- Separated packaged resources from writable user state and made optional browser-audit availability visible in the search form.
+
+## Unreleased — Fase C
+
+- Added a local onboarding and diagnostics panel with provider connectivity tests and per-run limits.
+- Added Windows DPAPI credential storage and preserved support for existing environment configuration.
+- Added online SQLite backups, startup migration and restore, and recovery when the selected database is unavailable.
+- Restricted integrated API browser requests to the app origin and added duplicate-instance detection and graceful shutdown.
+
 ## Unreleased — Raw Discovery
 
 - added explicit **Raw Discovery / Leads brutos** search mode;

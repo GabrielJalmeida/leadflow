@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "LeadFlow — preencher prompts",
+  "version": "1.0.0",
+  "description": "Preenche rascunhos de IA a partir do LeadFlow local.",
+  "permissions": ["scripting"],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://v0.app/*",
+    "https://lovable.dev/*",
+    "https://www.midjourney.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["http://127.0.0.1/*", "http://localhost/*"],
+    "js": ["bridge.js"],
+    "run_at": "document_idle"
+  }]
+}

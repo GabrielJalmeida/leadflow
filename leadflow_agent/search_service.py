@@ -12,7 +12,7 @@ from .export import export_report
 from .filters import LeadFilterSpec, Presence, Readiness
 from .models import OpportunityType, SearchGoal, WebsiteStatus
 from .profiles import PROFILES, get_profile
-from .runtime import RunBudget, RunController
+from .runtime import ProgressCallback, RunBudget, RunController
 from .security import normalize_user_text
 from .segments import resolve_segment
 from .storage import LeadStore
@@ -212,6 +212,7 @@ def execute_search(
     *,
     settings: Settings | None = None,
     cancel_check: Callable[[], bool] | None = None,
+    progress_callback: ProgressCallback | None = None,
     persist: bool = True,
     export_results: bool = False,
 ) -> SearchExecution:
@@ -284,14 +285,16 @@ def execute_search(
 
     controller = RunController(
         RunBudget(
-            max_search_calls=effective_search_budget,
-            max_llm_calls=request.budgets.max_llm_calls,
+            max_search_calls=min(effective_search_budget, settings.search_call_cap or effective_search_budget),
+            max_llm_calls=min(request.budgets.max_llm_calls, settings.llm_call_cap or request.budgets.max_llm_calls),
             max_website_audits=request.budgets.max_website_audits,
             max_browser_audits=request.budgets.max_browser_audits,
             max_visual_audits=request.budgets.max_visual_audits,
         ),
         cancel_check=cancel_check,
+        progress_callback=progress_callback,
     )
+    controller.report_progress("planning")
     selected_provider, agent = build_agent(
         settings,
         no_ai=request.no_ai,
@@ -324,11 +327,11 @@ def execute_search(
     # Fresh searches should not keep resurfacing businesses already present in
     # the user's local lead library. Lifecycle/history controls remain separate
     # so the user can still inspect, re-queue or restore existing leads.
-    excluded_lead_keys: set[str] = set()
+    known_leads = None
     if request.exclude_existing_leads:
         store = LeadStore(settings.db_path)
         try:
-            excluded_lead_keys = store.existing_lead_keys()
+            known_leads = store.identity_index()
         finally:
             store.close()
 
@@ -351,6 +354,7 @@ def execute_search(
         browser_audit_limit=features.browser_audit_limit,
         browser_timeout=features.browser_timeout,
         browser_audit_ttl_days=7,
+        browser_artifacts_dir=str(Path(settings.artifacts_path) / "browser-audits") if settings.artifacts_path else "output/browser-audits",
         visual_audit=run_visual_audit,
         visual_audit_limit=features.visual_audit_limit,
         visual_audit_ttl_days=14,
@@ -359,7 +363,7 @@ def execute_search(
         digital_contact_only=request.contact_strategy == "digital-first",
         fulfill_quota=request.fulfill_quota,
         capture_replay=features.capture_replay,
-        excluded_lead_keys=excluded_lead_keys,
+        known_leads=known_leads,
     )
 
     csv_path: Path | None = None
@@ -370,6 +374,7 @@ def execute_search(
     db_run_id: int | None = None
     total_leads: int | None = None
     if persist:
+        controller.report_progress("saving")
         store = LeadStore(settings.db_path)
         try:
             db_run_id = store.save_report(report)

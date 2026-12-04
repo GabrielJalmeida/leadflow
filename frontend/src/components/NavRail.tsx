@@ -1,33 +1,49 @@
 import {
-  CompassNorthwestRegular,
-  DataTrendingRegular,
-  HistoryRegular,
-  PeopleTeamRegular,
-  SettingsRegular,
-  SparkleRegular,
+  CalendarClockRegular, ClipboardTaskList16Regular, CompassNorthwestRegular, DataTrendingRegular, HistoryRegular,
+  PeopleTeamRegular, SettingsRegular,
 } from '@fluentui/react-icons'
+import type { ReactNode } from 'react'
 
-type View = 'discover' | 'pipeline' | 'queue' | 'followups' | 'contacted' | 'ignored' | 'accepted' | 'hidden' | 'settings'
-
+export type View = 'installation' | 'today' | 'review' | 'discover' | 'pipeline' | 'queue' | 'followups' | 'contacted' | 'ignored' | 'accepted' | 'hidden' | 'settings'
 type Props = { view: View; onView: (view: View) => void }
+type Item = { id: View; label: string; icon: ReactNode }
+
+function LineIcon({ path }: { path: ReactNode }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
+}
+const groups: { label: string; items: Item[] }[] = [
+  { label: 'Workspace', items: [
+    { id: 'today', label: 'Hoje', icon: <CalendarClockRegular /> },
+    { id: 'discover', label: 'Descobrir', icon: <CompassNorthwestRegular /> },
+    { id: 'review', label: 'Revisão de leads', icon: <ClipboardTaskList16Regular /> },
+    { id: 'pipeline', label: 'Pipeline', icon: <DataTrendingRegular /> },
+    { id: 'queue', label: 'Fila de contato', icon: <LineIcon path={<><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></>} /> },
+    { id: 'followups', label: 'Follow-ups', icon: <LineIcon path={<><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>} /> },
+  ] },
+  { label: 'Biblioteca', items: [
+    { id: 'accepted', label: 'Aceitos', icon: <PeopleTeamRegular /> },
+    { id: 'contacted', label: 'Contactados', icon: <HistoryRegular /> },
+    { id: 'ignored', label: 'Ignorados', icon: <LineIcon path={<><circle cx="12" cy="12" r="8"/><path d="m9 9 6 6m0-6-6 6"/></>} /> },
+    { id: 'hidden', label: 'Escondidos', icon: <LineIcon path={<><path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M6.2 6.6C4.2 8 3 10 2 12c2.3 4.2 5.6 6 10 6 1.6 0 3-.3 4.2-.9M10 6.2c.7-.1 1.3-.2 2-.2 4.4 0 7.7 2 10 6-.7 1.3-1.6 2.5-2.7 3.4"/></>} /> },
+  ] },
+]
 
 export function NavRail({ view, onView }: Props) {
+  function itemButton(item: Item) {
+    return <button key={item.id} type="button" className={`nav-item ${view === item.id ? 'is-active' : ''}`} aria-current={view === item.id ? 'page' : undefined} aria-label={item.label} title={item.label} onClick={() => onView(item.id)}>{item.icon}<span>{item.label}</span></button>
+  }
   return (
     <nav className="nav-rail" aria-label="Navegação principal">
-      <div className="brand-mark" aria-label="LeadFlow"><span>LF</span></div>
-      <div className="nav-rail__group">
-        <button className={`nav-item ${view === 'discover' ? 'is-active' : ''}`} aria-current={view === 'discover' ? 'page' : undefined} title="Descobrir" onClick={() => onView('discover')}><CompassNorthwestRegular /><span>Descobrir</span></button>
-        <button className={`nav-item ${view === 'pipeline' ? 'is-active' : ''}`} aria-current={view === 'pipeline' ? 'page' : undefined} title="Pipeline de vendas" onClick={() => onView('pipeline')}><PeopleTeamRegular /><span>Pipeline</span></button>
-        <button className={`nav-item ${view === 'queue' ? 'is-active' : ''}`} aria-current={view === 'queue' ? 'page' : undefined} title="Fila de contato" onClick={() => onView('queue')}><PeopleTeamRegular /><span>Fila</span></button>
-        <button className={`nav-item ${view === 'accepted' ? 'is-active' : ''}`} aria-current={view === 'accepted' ? 'page' : undefined} title="Leads aceitos" onClick={() => onView('accepted')}><DataTrendingRegular /><span>Aceitos</span></button>
-        <button className={`nav-item ${view === 'contacted' ? 'is-active' : ''}`} aria-current={view === 'contacted' ? 'page' : undefined} title="Leads já contactados" onClick={() => onView('contacted')}><HistoryRegular /><span>Contactados</span></button>
+      <div className="lf-brand">
+        <div className="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none"><path d="M6 8v16h9M13 19l6-11h7l-6 11h6" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </div>
+        <div className="lf-brand-copy"><strong>LeadFlow<span>.</span></strong><small>Sales intelligence</small></div>
       </div>
+      {groups.map(group => <div key={group.label} className="nav-rail__group"><div className="lf-nav-label">{group.label}</div>{group.items.map(itemButton)}</div>)}
       <div className="nav-rail__spacer" />
-      <div className="nav-rail__group">
-        <button className={`nav-item ${view === 'ignored' ? 'is-active' : ''}`} aria-current={view === 'ignored' ? 'page' : undefined} title="Leads ignorados" onClick={() => onView('ignored')}><SparkleRegular /><span>Ignorados</span></button>
-        <button className={`nav-item ${view === 'hidden' ? 'is-active' : ''}`} aria-current={view === 'hidden' ? 'page' : undefined} title="Leads escondidos" onClick={() => onView('hidden')}><SettingsRegular /><span>Escondidos</span></button>
-        <button className={`nav-item ${view === 'settings' ? 'is-active' : ''}`} aria-current={view === 'settings' ? 'page' : undefined} title="Configurações" onClick={() => onView('settings')}><SettingsRegular /><span>Config.</span></button>
-      </div>
+      <div className="nav-rail__group lf-system-group"><div className="lf-nav-label">Sistema</div>{itemButton({id: 'settings', label: 'Configurações', icon: <SettingsRegular />})}{itemButton({id: 'installation', label: 'Instalação e backup', icon: <SettingsRegular />})}</div>
+      <div className="lf-local-mark"><span className="lf-local-mark__icon" aria-hidden="true"><LineIcon path={<><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8m-4-4v4"/></>} /></span><div><strong>Workspace local</strong><small>LeadFlow Alpha</small></div></div>
     </nav>
   )
 }

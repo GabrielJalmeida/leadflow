@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Callable
+from typing import Any, Callable
 
 from .http import HTTPError
 
@@ -103,6 +103,19 @@ class RunCancelled(RuntimeError):
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class RunProgress:
+    stage: str = "planning"
+    completed: int = 0
+    total: int | None = None
+    candidates: int = 0
+    eligible: int | None = None
+    queries: int = 0
+
+
+ProgressCallback = Callable[[dict[str, Any]], None]
+
+
 @dataclass(slots=True)
 class RunController:
     budget: RunBudget = field(default_factory=RunBudget)
@@ -110,6 +123,36 @@ class RunController:
     usage: RunUsage = field(default_factory=RunUsage)
     status: RunStatus = RunStatus.RUNNING
     stop_reason: str | None = None
+    progress_callback: ProgressCallback | None = field(default=None, repr=False)
+    _progress: RunProgress = field(default_factory=RunProgress, init=False, repr=False)
+
+    def report_progress(
+        self, stage: str, *, completed: int = 0, total: int | None = None,
+        candidates: int | None = None, eligible: int | None = None, queries: int | None = None,
+    ) -> None:
+        if self.progress_callback is None:
+            return
+        current = self._progress
+        self._progress = replace(
+            current, stage=stage, completed=completed, total=total,
+            candidates=current.candidates if candidates is None else candidates,
+            eligible=current.eligible if eligible is None else eligible,
+            queries=current.queries if queries is None else queries,
+        )
+        self._emit_progress()
+
+    def _emit_progress(self) -> None:
+        if self.progress_callback is None:
+            return
+        progress = self._progress
+        self.progress_callback({
+            "stage": progress.stage, "completed": progress.completed, "total": progress.total,
+            "candidates": progress.candidates, "eligible": progress.eligible, "queries": progress.queries,
+            "budget": {
+                kind.value: {"used": self.usage.count_for(kind), "limit": self.budget.limit_for(kind)}
+                for kind in BudgetKind
+            },
+        })
 
     def check_cancelled(self) -> None:
         if self.cancel_check is not None and self.cancel_check():
@@ -126,6 +169,7 @@ class RunController:
             self.stop_reason = f"orçamento de {kind.value} atingido ({used}/{limit})"
             raise BudgetExceeded(kind, used, limit)
         self.usage.increment(kind)
+        self._emit_progress()
 
     def finish(self) -> None:
         if self.status == RunStatus.RUNNING:

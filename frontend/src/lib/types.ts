@@ -10,9 +10,44 @@ export type RunStatus =
   | 'cancelled'
   | 'failed'
 
+export type InstallationProvider = 'gemini' | 'tavily' | 'brave' | 'outscraper'
+
+export type InstallationPreferences = {
+  provider: 'auto' | 'tavily' | 'brave' | 'outscraper'
+  search_cap: number
+  llm_cap: number
+}
+
+export type InstallationStatus = {
+  completed: boolean
+  first_run: boolean
+  secure_storage: boolean
+  credential_error: string | null
+  providers: Record<InstallationProvider, { source: 'environment' | 'dotenv' | 'protected' | 'missing'; configured: boolean }>
+  preferences: InstallationPreferences
+  limits_saved: boolean
+  python: { version: string; browser_audit: boolean }
+  data: {
+    root: string
+    database: string
+    backup_directory: string
+    logs: string
+    artifacts: string
+    cache: string
+    metadata: { schema: number; leads: number } | null
+    problem: string | null
+    env_override: boolean
+    previous_database: string | null
+    pending: { mode: 'move' | 'restore'; path: string } | null
+    pending_error: string | null
+    backups: Array<{ name: string; path: string }>
+  }
+}
+
 export type Health = {
   status: string
   api_version: string
+  database_ready?: boolean
   frontend_contract_version: string
   configured: {
     gemini: boolean
@@ -45,9 +80,41 @@ export type ProviderCatalog = {
   }>
 }
 
+export type ProposalDraft = {
+  offer_title: string
+  proposal_text: string
+  price: string
+  delivery_time: string
+  notes: string
+}
+
+export type SavedProposal = ProposalDraft & { revision: number }
+
+export type LeadEvidence = {
+  field: string
+  kind: string
+  source: string
+  url: string | null
+  detail: string
+  observed_at: string
+}
+
+export type LeadReview = { status: 'reviewed' | 'needs_more'; note: string; reviewed_at: string }
+export type LeadBrief = { objective: string; scope: string; preview_url: string }
+export type SavedBrief = LeadBrief & { revision: number }
+export type TemplateVersion = {
+  id: number
+  saved_at: string
+  templates: Partial<Pick<LeadFlowSettings, 'contact_message_template' | 'site_text_prompt_template' | 'visual_prompt_template' | 'prototype_prompt_template'>>
+}
+
 export type LeadCard = {
   lead_key?: string
   name: string
+  segment?: string | null
+  evidence?: LeadEvidence[]
+  review?: LeadReview | null
+  archive?: { token: string; previous_status: LifecycleStatus } | null
   location: { city?: string; state?: string; country?: string }
   contact: { phone?: string | null; email?: string | null; socials?: string[] }
   website: {
@@ -83,6 +150,7 @@ export type ResearchContract = {
     discovery?: {
       queries_executed?: number
       unique_candidates?: number
+      existing_leads_skipped?: number
       prequalified_candidates?: number
       source_results_seen?: number
       duplicates_removed?: number
@@ -106,6 +174,16 @@ export type ResearchContract = {
   leads: LeadCard[]
 }
 
+export type RunProgress = {
+  stage: string
+  completed: number
+  total: number | null
+  candidates: number
+  eligible: number | null
+  queries: number
+  budget: Record<string, { used: number; limit: number }>
+}
+
 export type RunSnapshot = {
   id: string
   status: RunStatus
@@ -114,6 +192,7 @@ export type RunSnapshot = {
   finished_at?: string | null
   provider?: string | null
   db_run_id?: number | null
+  progress?: RunProgress | null
   error?: { code: string; message: string; retryable?: boolean } | null
 }
 

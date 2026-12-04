@@ -219,6 +219,7 @@ class Lead:
     visual_audit: VisualAudit | None = None
     opportunity: OpportunityAssessment | None = None
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    stored_key: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         # Backwards compatibility: providers from older code already setting a
@@ -235,6 +236,7 @@ class Lead:
 
     def to_dict(self, include_raw: bool = False) -> dict[str, Any]:
         data = asdict(self)
+        data.pop("stored_key")
         if not include_raw:
             data.pop("raw", None)
         return data
@@ -303,6 +305,7 @@ class ResearchReport:
     filter_rejection_reasons: dict[str, int] = field(default_factory=dict)
     discovery_unique_candidates: int = 0
     discovery_prequalified: int = 0
+    existing_leads_skipped: int = 0
     run_status: str = "completed"
     run_stop_reason: str | None = None
     usage_search_calls: int = 0
@@ -348,6 +351,7 @@ class ResearchReport:
             "filter_rejection_reasons": dict(self.filter_rejection_reasons),
             "discovery_unique_candidates": self.discovery_unique_candidates,
             "discovery_prequalified": self.discovery_prequalified,
+            "existing_leads_skipped": self.existing_leads_skipped,
             "run_status": self.run_status,
             "run_stop_reason": self.run_stop_reason,
             "usage_search_calls": self.usage_search_calls,
@@ -381,7 +385,10 @@ def lead_from_dict(data: dict[str, Any]) -> Lead:
         if not isinstance(item, dict):
             continue
         allowed = {field_.name for field_ in fields(Evidence)}
-        evidence.append(Evidence(**{key: value for key, value in item.items() if key in allowed}))
+        try:
+            evidence.append(Evidence(**{key: value for key, value in item.items() if key in allowed}))
+        except TypeError:
+            continue
     payload["evidence"] = evidence
 
     rejected: list[RejectedCandidate] = []

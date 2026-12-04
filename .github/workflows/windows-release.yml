@@ -1,0 +1,79 @@
+name: LeadFlow Windows x64
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Nova tag para publicar uma pré-release. Deixe vazio para apenas gerar o ZIP.'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: |
+            packaging/windows/requirements.txt
+            packaging/windows/test-requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install build and test requirements
+        run: |
+          python -m pip install -r packaging/windows/requirements.txt -r packaging/windows/test-requirements.txt
+          python -m pip check
+      - name: Test source and native Windows credentials
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\leadflow-tests" | Out-Null
+          $env:LEADFLOW_STATE_DIR = "$env:RUNNER_TEMP\leadflow-tests"
+          python -m unittest discover -s tests -q
+      - name: Build and test portable executable
+        run: python packaging/windows/build_release.py
+      - name: Attach verified Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: LeadFlow-windows-x64
+          path: |
+            dist/windows/LeadFlow-*-windows-x64.zip
+            dist/windows/LeadFlow-*-windows-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  publish-prerelease:
+    if: ${{ inputs.release_tag != '' }}
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LeadFlow-windows-x64
+          path: windows-artifact
+      - name: Publish the verified Windows package
+        shell: bash
+        working-directory: windows-artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z.-]*-desktop[0-9A-Za-z.-]*$ ]]
+          sha256sum --check LeadFlow-*-windows-x64.zip.sha256
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "LeadFlow Desktop Windows x64 ($RELEASE_TAG)" --prerelease --generate-notes \
+            LeadFlow-*-windows-x64.zip LeadFlow-*-windows-x64.zip.sha256

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -8,15 +10,20 @@ from typing import Any, Callable, Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import Settings
 from .contact import build_contact_message, build_whatsapp_url, resolve_contact_route
 from .contracts import FRONTEND_CONTRACT_VERSION
 from .errors import classify_error
+from .local_installation import InstallationError
+from .runtime import ProgressCallback
 from .security import UnsafeInput
 from .profiles import PROFILES
 from .providers.catalog import PROVIDER_CATALOG
@@ -29,7 +36,8 @@ from .search_service import (
     execute_search,
 )
 from .segments import grouped_segments
-from .storage import LeadStore
+from .setup_api import browser_origin_error, router as setup_router
+from .storage import ArchiveConflict, LeadStore, ProposalConflict
 
 API_VERSION = "1.0"
 
@@ -95,6 +103,32 @@ class LifecycleUpdateModel(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
+class ArchiveRestoreModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class LeadReviewModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["reviewed", "needs_more"]
+    note: str = Field(default="", max_length=3000)
+
+
+class BriefUpdateModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    objective: str = Field(default="", max_length=3000)
+    scope: str = Field(default="", max_length=8000)
+    preview_url: AnyHttpUrl | None = None
+    expected_revision: int = Field(ge=0)
+
+    @field_validator("preview_url")
+    @classmethod
+    def validate_preview_url(cls, url: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        if url and (url.username is not None or url.password is not None):
+            raise ValueError("Utilize um link de prévia sem credenciais.")
+        return url
+
+
 class QueueCreateModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str | None = Field(default=None, max_length=4000)
@@ -114,6 +148,16 @@ class InteractionCreateModel(BaseModel):
     outcome: str = Field(default="", max_length=120)
     note: str = Field(default="", max_length=4000)
     status: Literal["new", "queued", "contacted", "accepted", "ignored", "hidden", "awaiting_response", "responded", "proposal_sent", "negotiating", "won", "lost"] | None = None
+
+class ProposalUpdateModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    offer_title: str = Field(default="", max_length=1000)
+    proposal_text: str = Field(default="", max_length=50000)
+    price: str = Field(default="", max_length=1000)
+    delivery_time: str = Field(default="", max_length=1000)
+    notes: str = Field(default="", max_length=20000)
+    expected_revision: int = Field(ge=0)
+
 
 class SettingsUpdateModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -190,6 +234,7 @@ class _RunRecord:
     provider: str | None = None
     error: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
+    progress: dict[str, Any] | None = None
     db_run_id: int | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     worker: threading.Thread | None = field(default=None, repr=False)
@@ -204,6 +249,7 @@ class _RunRecord:
             "provider": self.provider,
             "db_run_id": self.db_run_id,
             "error": self.error,
+            "progress": self.progress,
         }
 
 
@@ -218,16 +264,19 @@ class SearchRunManager:
     """
 
     def __init__(self, *, runner: Runner | None = None, max_history: int = 100):
-        self._runner = runner or self._default_runner
+        self._runner = runner
         self._max_history = max(10, int(max_history))
         self._runs: dict[str, _RunRecord] = {}
         self._lock = threading.RLock()
 
     @staticmethod
-    def _default_runner(request: SearchRequest, cancel_check: Callable[[], bool]) -> SearchExecution:
+    def _default_runner(
+        request: SearchRequest, cancel_check: Callable[[], bool], progress_callback: ProgressCallback,
+    ) -> SearchExecution:
         return execute_search(
             request,
             cancel_check=cancel_check,
+            progress_callback=progress_callback,
             persist=True,
             export_results=False,
         )
@@ -240,7 +289,8 @@ class SearchRunManager:
             self._runs[record.id] = record
             self._trim_locked()
         worker.start()
-        return record.snapshot()
+        with self._lock:
+            return record.snapshot()
 
     def _work(self, run_id: str) -> None:
         with self._lock:
@@ -254,10 +304,21 @@ class SearchRunManager:
             record.status = "running"
             record.started_at = _utc_now()
 
+        def publish_progress(progress: dict[str, Any]) -> None:
+            with self._lock:
+                record.progress = progress
+
         try:
-            execution = self._runner(record.request, record.cancel_event.is_set)
+            if self._runner is None:
+                execution = self._default_runner(record.request, record.cancel_event.is_set, publish_progress)
+            else:
+                execution = self._runner(record.request, record.cancel_event.is_set)
         except Exception as exc:
-            public = classify_error(exc, secrets=Settings.load().secret_values())
+            try:
+                public = classify_error(exc, secrets=Settings.load().secret_values())
+            except (InstallationError, OSError):
+                public = classify_error(InstallationError("Não foi possível ler a configuração local."))
+
             with self._lock:
                 record = self._runs.get(run_id)
                 if record is None:
@@ -310,6 +371,16 @@ class SearchRunManager:
                 record.status = "cancelling"
             return record.snapshot()
 
+    def shutdown(self, timeout: float = 5.0) -> None:
+        with self._lock:
+            active = [record for record in self._runs.values() if record.status in {"queued", "running", "cancelling"}]
+            for record in active:
+                record.cancel_event.set()
+        deadline = time.monotonic() + timeout
+        for record in active:
+            if record.worker is not None and record.worker.is_alive():
+                record.worker.join(max(0.0, deadline - time.monotonic()))
+
     def _trim_locked(self) -> None:
         if len(self._runs) <= self._max_history:
             return
@@ -361,21 +432,44 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.run_manager = manager
+    app.include_router(setup_router)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> Response:
+        if request.url.path.startswith("/api/v1/setup/"):
+            return JSONResponse(status_code=422, content={"detail": "Confira os valores informados na configuração."})
+        return await request_validation_exception_handler(request, exc)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", "[::1]"])
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$",
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Accept"],
     )
     app.add_middleware(LocalOriginGuardMiddleware)
+
+    @app.middleware("http")
+    async def database_availability(request: Request, call_next):
+        path = request.url.path
+        if getattr(app.state, "desktop_mode", False) and path.startswith("/api/v1/"):
+            if error := browser_origin_error(request):
+                return JSONResponse(status_code=403, content={"detail": error})
+        if (getattr(app.state, "database_error", None)
+                and path.startswith("/api/v1/")
+                and path not in {"/api/v1/health", "/api/v1/setup"}
+                and not path.startswith(("/api/v1/setup/", "/api/v1/catalog/"))):
+            return JSONResponse(status_code=503, content={
+                "detail": "O banco local está indisponível. Abra Instalação e backup para recuperar os dados."
+            })
+        return await call_next(request)
 
     @app.get("/api/v1/health")
     def health() -> dict[str, Any]:
         settings = Settings.load()
         return {
             "status": "ok",
+            "database_ready": not getattr(app.state, "database_error", None),
             "api_version": API_VERSION,
             "frontend_contract_version": FRONTEND_CONTRACT_VERSION,
             "configured": {
@@ -444,11 +538,18 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
             finally:
                 store.close()
             opportunity = payload.lead.get("opportunity") or {}
-            message = template.replace("{{name}}", str(payload.lead.get("name") or "empresa"))
-            message = message.replace("{{segment}}", str((payload.lead.get("segment") or payload.lead.get("location", {}).get("city") or "negócio")))
-            message = message.replace("{{city}}", str(payload.lead.get("location", {}).get("city") or ""))
-            message = message.replace("{{state}}", str(payload.lead.get("location", {}).get("state") or ""))
-            message = message.replace("{{opportunity_type}}", str(opportunity.get("type") or ""))
+            location = payload.lead.get("location") or {}
+            name = str(payload.lead.get("name") or "empresa")
+            place = "/".join(str(location[field]) for field in ("city", "state") if location.get(field))
+            fields = {
+                "name": name,
+                "segment": str(payload.lead.get("segment") or "negócio local"),
+                "city": str(location.get("city") or ""),
+                "state": str(location.get("state") or ""),
+                "opportunity_type": str(opportunity.get("type") or ""),
+                "lead_context": " · ".join(filter(None, (name, place))),
+            }
+            message = re.sub(r"\{\{\s*([\w-]+)\s*\}\}", lambda match: fields.get(match[1], match[0]), template)
             message = message.strip() or build_contact_message(payload.lead)
         whatsapp_url = None
         if route.whatsapp_number:
@@ -510,7 +611,8 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail="status inválido")
         store = LeadStore(Settings.load().db_path)
         try:
-            return {"leads": store.list_leads(status_filter), "count": len(store.list_leads(status_filter))}
+            leads = store.list_leads(status_filter)
+            return {"leads": leads, "count": len(leads)}
         finally:
             store.close()
 
@@ -520,9 +622,31 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
         try:
             if not store.update_lifecycle(lead_key, payload.status, payload.note):
                 raise HTTPException(status_code=404, detail="lead not found")
-            leads = store.list_leads("all")
-            lead = next((item for item in leads if item.get("lead_key") == lead_key), None)
-            return {"lead": lead}
+            return {"lead": store.get_lead(lead_key)}
+        finally:
+            store.close()
+
+    @app.post("/api/v1/leads/{lead_key}/restore")
+    def restore_lead(lead_key: str, payload: ArchiveRestoreModel) -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            item = store.restore_archived_lead(lead_key, payload.token)
+            if item is None:
+                raise HTTPException(status_code=404, detail="Lead não encontrado.")
+            return {"lead": item}
+        except ArchiveConflict as exc:
+            raise HTTPException(status_code=409, detail="O estado do lead mudou. Reabra o lead antes de restaurar.") from exc
+        finally:
+            store.close()
+
+    @app.put("/api/v1/leads/{lead_key}/review")
+    def update_review(lead_key: str, payload: LeadReviewModel) -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            item = store.save_review(lead_key, payload.status, payload.note)
+            if item is None:
+                raise HTTPException(status_code=404, detail="Lead não encontrado.")
+            return {"lead": item}
         finally:
             store.close()
 
@@ -534,6 +658,8 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
             if item is None:
                 raise HTTPException(status_code=404, detail="lead not found")
             return item
+        except ArchiveConflict as exc:
+            raise HTTPException(status_code=409, detail="Restaure o lead antes de adicioná-lo à fila.") from exc
         finally:
             store.close()
 
@@ -599,6 +725,62 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
         finally:
             store.close()
 
+    @app.get("/api/v1/leads/{lead_key}/proposal")
+    def get_proposal(lead_key: str) -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            return {"proposal": store.get_proposal(lead_key)}
+        finally:
+            store.close()
+
+    @app.put("/api/v1/leads/{lead_key}/proposal")
+    def save_proposal(lead_key: str, payload: ProposalUpdateModel) -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            draft = payload.model_dump(exclude={"expected_revision"})
+            saved = store.save_proposal(lead_key, draft, payload.expected_revision)
+            if saved is None:
+                raise HTTPException(status_code=404, detail="Lead não encontrado.")
+            return {"proposal": saved}
+        except ProposalConflict as exc:
+            raise HTTPException(status_code=409, detail="Outra janela já salvou este rascunho. Copie suas alterações antes de reabrir a proposta.") from exc
+        finally:
+            store.close()
+
+    @app.get("/api/v1/leads/{lead_key}/brief")
+    def get_brief(lead_key: str) -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            return {"brief": store.get_brief(lead_key)}
+        finally:
+            store.close()
+
+    @app.put("/api/v1/leads/{lead_key}/brief")
+    def save_brief(lead_key: str, payload: BriefUpdateModel) -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            data = {
+                "objective": payload.objective,
+                "scope": payload.scope,
+                "preview_url": str(payload.preview_url) if payload.preview_url else "",
+            }
+            saved = store.save_brief(lead_key, data, payload.expected_revision)
+            if saved is None:
+                raise HTTPException(status_code=404, detail="Lead não encontrado.")
+            return {"brief": saved}
+        except ProposalConflict as exc:
+            raise HTTPException(status_code=409, detail="O briefing mudou em outra janela. Copie suas alterações antes de reabrir.") from exc
+        finally:
+            store.close()
+
+    @app.get("/api/v1/settings/template-versions")
+    def template_versions() -> dict[str, Any]:
+        store = LeadStore(Settings.load().db_path)
+        try:
+            return {"versions": store.template_versions()}
+        finally:
+            store.close()
+
     @app.get("/api/v1/settings")
     def get_settings() -> dict[str, Any]:
         store = LeadStore(Settings.load().db_path)
@@ -612,7 +794,10 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
         store = LeadStore(Settings.load().db_path)
         try:
             values = payload.model_dump()
-            store.set_app_settings(values)
+            templates = {
+                key: str(value) for key, value in DEFAULT_APP_SETTINGS.items() if key.endswith("_template")
+            }
+            store.set_app_settings(values, template_defaults=templates)
             return {"settings": store.get_app_settings(DEFAULT_APP_SETTINGS)}
         finally:
             store.close()

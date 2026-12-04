@@ -64,7 +64,7 @@ def build_agent(
             return provider
         return CachedWebSearchProvider(
             provider,
-            PersistentSearchCache(settings.db_path, ttl_days=cache_ttl_days),
+            PersistentSearchCache(settings.cache_path or settings.db_path, ttl_days=cache_ttl_days),
             force_refresh=refresh_cache,
         )
 

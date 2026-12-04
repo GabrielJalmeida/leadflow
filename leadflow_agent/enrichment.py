@@ -82,6 +82,10 @@ def enrich_lead_from_web(lead: Lead, goal: SearchGoal, provider: WebSearchProvid
         if assessment.status in {IdentityStatus.MATCHED, IdentityStatus.PROBABLE_MATCH} and assessment.confidence >= 0.80:
             lead.website = hit.url
             lead.website_status = WebsiteStatus.PRESENT
+            lead.evidence.append(Evidence(
+                source=provider.name, kind="verified_field", target_field="website",
+                url=hit.url, detail="; ".join(assessment.reasons), confidence=assessment.confidence,
+            ))
             lead.field_confidence["website"] = max(
                 lead.field_confidence.get("website", 0.0), assessment.confidence
             )

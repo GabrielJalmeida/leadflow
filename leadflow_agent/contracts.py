@@ -1,14 +1,68 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
+from dataclasses import asdict
 from typing import Any
+from urllib.parse import urlsplit
 
-from .models import Lead, ResearchReport
+from .models import Evidence, Lead, ResearchReport
 from .dedupe import lead_key
 
 FRONTEND_CONTRACT_VERSION = "1.0"
 
 
-def lead_card_contract(lead: Lead) -> dict[str, Any]:
+_EVIDENCE_FIELDS = {
+    "verified_field": {"identity", "website", "phone", "email", "socials", "address"},
+    "website_not_found": {"website"},
+    "official_site": {"website"},
+    "website_audit": {"website"},
+    "browser_audit": {"website"},
+    "visual_audit": {"website"},
+    "local_search": {"discovery"},
+    "web_search": {"discovery"},
+}
+
+
+def lead_evidence_contract(items: Iterable[Evidence | dict[str, Any]]) -> list[dict[str, Any]]:
+    """Expose source evidence without exporting raw hits, candidates or operational errors."""
+    result: list[dict[str, Any]] = []
+    seen: set[tuple] = set()
+    counts: dict[str, int] = {}
+    for item in reversed(list(items)):
+        record = asdict(item) if isinstance(item, Evidence) else item
+        if not isinstance(record, dict):
+            continue
+        kind = record.get("kind")
+        if not isinstance(kind, str) or kind not in _EVIDENCE_FIELDS:
+            continue
+        field = record.get("target_field") or ("website" if kind == "official_site" else "discovery")
+        if not isinstance(field, str) or field not in _EVIDENCE_FIELDS[kind] or counts.get(field, 0) >= 3:
+            continue
+        url = record.get("url")
+        if isinstance(url, str) and not any(ord(character) < 32 or character.isspace() for character in url):
+            try:
+                parsed = urlsplit(url)
+                if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
+                    url = None
+            except ValueError:
+                url = None
+        else:
+            url = None
+        source = str(record.get("source") or "")[:80]
+        detail = str(record.get("detail") or "")[:320]
+        signature = (field, kind, source, url, detail)
+        if signature in seen:
+            continue
+        seen.add(signature)
+        counts[field] = counts.get(field, 0) + 1
+        result.append({
+            "field": field, "kind": kind, "source": source, "url": url, "detail": detail,
+            "observed_at": str(record.get("observed_at") or "")[:40],
+        })
+    return result
+
+
+def lead_card_contract(lead: Lead, *, segment: str | None = None) -> dict[str, Any]:
     """Stable minimum payload the first frontend can rely on.
 
     Rich internal/persisted Lead payloads may evolve. The UI should depend on
@@ -18,8 +72,10 @@ def lead_card_contract(lead: Lead) -> dict[str, Any]:
 
     opportunity = lead.opportunity
     return {
-        "lead_key": lead_key(lead),
+        "lead_key": lead.stored_key or lead_key(lead),
         "name": lead.name,
+        "segment": segment,
+        "evidence": lead_evidence_contract(lead.evidence),
         "location": {"city": lead.city, "state": lead.state, "country": lead.country},
         "contact": {
             "phone": lead.phone,
@@ -64,6 +120,7 @@ def research_contract(report: ResearchReport) -> dict[str, Any]:
             "discovery": {
                 "queries_executed": len(report.queries_executed),
                 "unique_candidates": report.discovery_unique_candidates,
+                "existing_leads_skipped": report.existing_leads_skipped,
                 "prequalified_candidates": report.discovery_prequalified,
                 "source_results_seen": report.local_results_seen,
                 "duplicates_removed": report.duplicates_removed,
@@ -89,5 +146,5 @@ def research_contract(report: ResearchReport) -> dict[str, Any]:
             "state": report.goal.state,
             "country": report.goal.country,
         },
-        "leads": [lead_card_contract(lead) for lead in report.leads],
+        "leads": [lead_card_contract(lead, segment=report.goal.segment) for lead in report.leads],
     }

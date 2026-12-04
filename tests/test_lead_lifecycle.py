@@ -65,6 +65,23 @@ class LeadLifecycleTests(unittest.TestCase):
             self.assertEqual(store.list_follow_ups(), [])
             store.close()
 
+    def test_commercial_views_share_the_frontend_lead_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store, key = self._store(tmp)
+            try:
+                store.enqueue_contact(key, "Mensagem de teste")
+                store.schedule_follow_up(key, "2099-01-02T12:00:00Z")
+                canonical = store.list_leads("all")[0]
+                self.assertEqual(canonical["contact"]["phone"], "13999990000")
+                self.assertEqual(store.get_lead(key), canonical)
+                self.assertEqual(store.queue_item(key)["lead"], canonical)
+                self.assertEqual(store.list_queue()[0]["lead"], canonical)
+                self.assertEqual(store.list_follow_ups()[0]["lead"], canonical)
+                interaction = store.add_interaction(key, outcome="Anotação")
+                self.assertEqual(interaction["lead"], canonical)
+            finally:
+                store.close()
+
     def test_lifecycle_views_are_persistent(self):
         with tempfile.TemporaryDirectory() as tmp:
             store, key = self._store(tmp)

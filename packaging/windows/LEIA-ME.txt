@@ -1,0 +1,28 @@
+LeadFlow — Windows 10/11, 64 bits (x64)
+
+Extraia o ZIP inteiro para uma pasta em que você possa trabalhar.
+Abra LeadFlow.exe. O painel abrirá no navegador quando estiver pronto.
+O aplicativo roda em 127.0.0.1:8765. Para encerrar, pressione Ctrl+C
+na janela do LeadFlow.
+
+No CMD, LeadFlow.exe --diagnose verifica a instalação e LeadFlow.exe
+--port 8766 inicia em outra porta. Os dados novos ficam em
+%LOCALAPPDATA%\LeadFlow.
+
+Atualização a partir da versão em código
+1. Com a versão anterior aberta, crie um backup em Instalação e backup.
+2. Encerre a versão anterior e abra o executável.
+3. Confira o caminho do banco ativo. Se o banco anterior estava na pasta
+   do código ou definido no .env do projeto, restaure o backup pela aba
+   Instalação e backup e reinicie o executável. A restauração cria uma
+   nova base e preserva a origem.
+4. Chaves já gravadas no cofre desta conta são reaproveitadas. Se as chaves
+   vinham do .env do projeto, cadastre-as no painel do executável.
+
+Mantenha a pasta _internal junto de LeadFlow.exe. Ao atualizar, extraia a
+nova versão em outra pasta e preserve a antiga até conferir a nova.
+Excluir a pasta do aplicativo preserva os dados em %LOCALAPPDATA%\LeadFlow.
+
+A auditoria visual dependente de Chromium e Playwright fica disponível
+na versão em código com a dependência opcional e o navegador instalados.
+O pacote portátil inclui a auditoria técnica de sites.
