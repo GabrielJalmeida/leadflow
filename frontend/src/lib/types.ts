@@ -282,3 +282,31 @@ export type LeadFlowSettings = {
   image_ai: 'chatgpt' | 'gemini' | 'midjourney'
   prototype_ai: 'chatgpt' | 'gemini' | 'v0' | 'lovable' | 'claude'
 }
+
+export type AutomationState = 'queued' | 'running' | 'retry_scheduled' | 'blocked' | 'succeeded' | 'failed' | 'cancelled'
+export type AutomationMode = 'simulation' | 'gemini'
+export type AutomationPolicy = { paused: boolean; real_enabled: boolean; daily_limit: number }
+export type AutomationTask = {
+  id: string; lead_key: string; state: AutomationState; mode: AutomationMode; model: string
+  revision: number; generation: number; attempts: number; created_at: string; updated_at: string
+  run_after: string; error_code: string | null; cancel_requested: number
+  result: { message: string; angle: string; style: string; evidence_ids: string[]; catalog: { currency: string; creation_minor: number; monthly_minor: number } } | null
+  events?: { kind: string; occurred_at: string; detail: string | null }[]
+  invocations?: { attempt: number; provider: string; model: string; status: string; total_tokens: number | null; cost_minor: number | null }[]
+}
+
+export type CommercialCriterion = {
+  criterion: string; label: string; weight: number; points: number
+  status: 'confirmed' | 'absent' | 'unknown'; origin: 'research' | 'operator' | 'none'
+  reference: { reference?: string; source?: string; detail?: string; url?: string; observed_at?: string; rating?: number; review_count?: number } | null
+}
+export type ProspectingRun = { id: number; segment: string; city: string; state?: string; finished_at: string; run_status: string; requested_limit: number; lead_count: number; assessed_count: number }
+export type ProspectingItem = {
+  lead: LeadCard
+  assessment: { version: string; score: number; coverage: number; band: 'high' | 'investigate' | 'low'; identity_ok: boolean; criteria: CommercialCriterion[] }
+  assessment_state: 'saved' | 'stale' | 'preview'
+  assessed_at: string | null; draft_eligible: boolean; blocker: string | null
+  latest_task: { id: string; state: AutomationState; mode: AutomationMode } | null
+}
+export type ProspectingView = { run_id: number; version: string; items: ProspectingItem[]; counts: { leads: number; assessed: number; eligible: number; high: number; investigate: number; low: number; drafts_succeeded: number } }
+export type DraftBatch = { created: number; existing: number; blocked: number; items: { lead_key: string; status: 'created' | 'existing' | 'blocked'; task_id?: string; reason?: string }[] }

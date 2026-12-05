@@ -15,7 +15,7 @@
 
 **Current version:** `v0.2.0-alpha.1` (`0.2.0a1` package version)
 
-**Current focus:** desktop alpha and the transition to an assisted commercial agent
+**Current focus:** desktop alpha and evidence-based, draft-only commercial prospecting
 
 </div>
 
@@ -26,6 +26,7 @@
 - [What is LeadFlow?](#what-is-leadflow)
 - [Current product focus](#current-product-focus)
 - [Project status](#project-status)
+- [Autopilot (development preview)](#autopilot-development-preview)
 - [Sales workflow](#sales-workflow)
 - [AI and prompt personalization](#ai-and-prompt-personalization)
 - [Architecture](#architecture)
@@ -99,6 +100,7 @@ The desktop alpha covers the daily prospecting workflow, from identifying busine
 | **Revisar and Pipeline** | Qualifies leads and tracks their sales stage, with reversible actions and interaction history. |
 | **Hoje and follow-ups** | Surfaces upcoming and overdue sales actions. |
 | **Proposals and prototypes** | Stores briefs, proposals and preview links. Opens the selected AI with a prepared prompt. |
+| **Autopilot (unreleased)** | Evaluates saved research with a separate evidence-based commercial score, exposes missing evidence, and prepares durable draft tasks in simulation; single-lead Gemini access is explicitly opt-in. |
 
 LeadFlow can prepare WhatsApp messages and queue contacts for review. The operator sends the message and records the outcome.
 
@@ -125,7 +127,7 @@ Traditional lead scrapers often optimize for quantity. LeadFlow is being built a
 
 ## Project status
 
-LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. Research, qualification and the sales workspace are implemented. The next development phase is assisted commercial automation.
+LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. Research, qualification and the sales workspace are implemented. The assisted commercial automation preview now includes F.01–F.03. The project owner confirmed that the updated source compiles and runs on Windows and that the isolated Autopilot simulation succeeds. Live Gemini integration and end-to-end customer conversations remain unvalidated.
 
 The validation work exists to answer two separate questions:
 
@@ -175,10 +177,32 @@ A request for 10 leads is treated as a real fulfillment target, but the applicat
 | Proposals, briefs and previews in SQLite | ✅ |
 | Windows x64 portable build | ✅ |
 | Windows credential vault, backup and restore | ✅ |
+| Durable draft-only Autopilot | ✅ Development slice |
 | Automated response detection | 🕒 Later |
 | Cloud accounts / login | 🕒 Later |
 | Billing / subscriptions | 🕒 Later |
 | Automated outreach | 🕒 Later / controlled |
+
+---
+
+## Autopilot (development preview)
+
+1. Open a saved lead with a reviewed, matched/probable identity, no previous contact and an eligible stage.
+2. In **Autopilot · Rascunho IA**, choose simulation, create a draft task and resume the globally paused worker.
+3. Review the saved draft, task events and invocation usage; copy it manually when appropriate. Recent tasks also appear in **Hoje**.
+4. Real Gemini access is separately opt-in. The configured BYOK model is pinned to each task, and a persistent daily reservation limit applies only to Autopilot. Null usage/cost means unknown, not zero; a provider key may incur charges according to its plan.
+
+The model selects a bounded angle/style from non-identifying categorical facts; Python validates the choice and renders from the versioned BRL catalog (R$ 99 creation / R$ 49 monthly). There is no automated sending, payment, publication or modification of the commercial lead lifecycle. The worker runs only while the local API is running.
+
+Schema 11 is an additive migration from earlier databases, including schema 10. Existing LeadFlow databases are backed up before migration; restoring the pre-migration backup is required when returning to an older executable that does not understand schema 11. Keep the newer database separately.
+
+---
+
+### Commercial prospecting (F.03)
+
+Open **Autopilot** in the navigation (or **Abrir no Autopilot** on completed research). Choose a saved run, inspect the separate commercial score and its evidence coverage, and save the evaluation. Unknown signals earn no points; the existing lead score remains unchanged. Manual observations require a source reference and are attributed to the operator. No new search or AI quota is consumed.
+
+Use **Testar simulação** to exercise the real task/worker/persistence path in an isolated temporary database, with synthetic data and no network. For real saved leads, review identity and commercial eligibility, select up to twenty eligible leads with current saved assessments, then create simulation drafts and resume the worker. No contact is sent, no stage is changed, and real Gemini is not used by the batch action.
 
 ---
 
@@ -743,7 +767,8 @@ The [Windows build workflow](.github/workflows/windows-release.yml) packages the
 |---|---|
 | **A–D · Delivered** | Lead research and qualification, sales workspace, onboarding, credential protection and portable Windows packaging. |
 | **E · Skipped** | Formal commercial pilot. |
-| **F · Next** | An assisted commercial agent for drafting outreach, classifying replies, scheduling follow-ups and preparing proposals within explicit operator controls. Website production can follow once this flow is established. |
+| **F · In progress** | F.00 reviewed; F.01 and initial F.02 implemented; F.03 connects saved research to evidence qualification and controlled simulation drafts. Next: F.04 simulated reply classification and catalog-based response drafts. Live Gemini validation, authorized messaging, Human Gateway, production, billing and publication remain pending. |
+| **G · Future** | Operational scaling and possible SaaS expansion. |
 
 ---
 

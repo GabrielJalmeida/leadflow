@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import asynccontextmanager
 import threading
 import time
 import uuid
@@ -18,6 +19,8 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from .autopilot.api import router as autopilot_router
+from .autopilot.worker import AutomationWorker
 from .config import Settings
 from .contact import build_contact_message, build_whatsapp_url, resolve_contact_route
 from .contracts import FRONTEND_CONTRACT_VERSION
@@ -423,9 +426,20 @@ DEFAULT_APP_SETTINGS: dict[str, object] = {
     "prototype_ai": "v0",
 }
 
-def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
+def create_app(*, manager: SearchRunManager | None = None, automation_worker: AutomationWorker | None = None) -> FastAPI:
     manager = manager or SearchRunManager()
+    automation_worker = automation_worker or AutomationWorker()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        automation_worker.start(lambda: not getattr(app.state, "database_error", None))
+        try:
+            yield
+        finally:
+            automation_worker.shutdown()
+            manager.shutdown()
     app = FastAPI(
+        lifespan=lifespan,
         title="LeadFlow Local API",
         version=API_VERSION,
         docs_url="/docs",
@@ -433,6 +447,11 @@ def create_app(*, manager: SearchRunManager | None = None) -> FastAPI:
     )
     app.state.run_manager = manager
     app.include_router(setup_router)
+    app.include_router(autopilot_router)
+
+    @app.exception_handler(InstallationError)
+    async def installation_error(request: Request, exc: InstallationError) -> Response:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> Response:

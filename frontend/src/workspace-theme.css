@@ -509,3 +509,29 @@ input[type=checkbox]:disabled { cursor: not-allowed; }
 .installation-feedback { padding: 9px 12px; border: 1px solid #536684; border-radius: 8px; background: #26344b; margin: 0; overflow-wrap: anywhere; }
 .installation-feedback--error { color: #fecaca !important; }
 .installation-path { overflow-wrap: anywhere; }
+
+/* Autopilot — commercial qualification */
+.prospect-intro { margin: 0; padding: 10px 16px; color: var(--text-2); overflow-wrap: anywhere; }
+.prospect-intro p { margin: 0 0 8px; }
+.prospect-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 8px; padding: 0 16px 12px; }
+.prospect-metrics > div { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: #191f2d; }
+.prospect-metrics strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.prospect-metrics span { font-size: 12px; color: var(--text-2); }
+.prospect-list { display: grid; gap: 8px; padding: 0 16px 16px; }
+.prospect-card { min-width: 0; background: #191f2d; border: 1px solid var(--border); padding: 12px; border-radius: 10px; }
+.prospect-card-head { display: flex; gap: 12px; align-items: center; }
+.prospect-check { flex: none; }
+.prospect-name { display: grid; gap: 4px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.prospect-name span, .prospect-score span, .prospect-meta { font-size: 12px; color: var(--text-2); }
+.prospect-score { display: grid; justify-items: end; flex: none; }
+.prospect-score strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.prospect-score small { font-size: 12px; font-weight: 400; }
+.prospect-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 6px; }
+.prospect-bar { height: 5px; background: #333b4b; border-radius: 4px; overflow: hidden; }
+.prospect-bar > div { height: 100%; background: #a5b4fc; }
+.prospect-evidence { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; display: grid; gap: 8px; }
+.prospect-signal { padding: 8px; border: 1px solid var(--border); border-radius: 8px; display: grid; gap: 4px; min-width: 0; }
+.prospect-signal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.prospect-signal > button { justify-self: start; }
+.prospect-ref { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; margin: 2px 0; }
+.prospect-observation { display: grid; gap: 8px; }

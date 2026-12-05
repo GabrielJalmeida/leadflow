@@ -1,3 +1,16 @@
+## Unreleased — F.01–F.03 Autopilot preview
+
+- Added schema 11 and commercial assessment snapshots with distinct unknown/absent/confirmed signals, operator evidence and versioned scoring; preserved the research score and lifecycle.
+- Connected saved research (including partial results) to a dedicated Autopilot workspace with assessment metrics and simulation draft batches of up to 20 reviewed eligible leads.
+- Added an isolated, zero-network diagnostic that creates, runs and reopens a synthetic task in a temporary SQLite database.
+- Added qualification, migration and API tests. The project owner confirmed Windows compilation, operation and the isolated simulation; live Gemini is not validated.
+
+- Added schema 10 migration, pre-migration backup, persistent task/event/invocation store and version guards.
+- Added a draft-only worker with atomic claims, leases, recovery, cancellation, pause and bounded retries.
+- Added deterministic simulation and an opt-in Gemini gateway with structured validation, versioned skill and fixed catalog.
+- Added draft controls in the lead inspector and recent task overview in Hoje; no automated contact, payments or publication.
+- Linux tests and frontend build validated; no new tagged release or independently verified portable Windows package.
+
 ## README e limpeza do repositório
 
 - Restaurada a apresentação original do README com o estado atual do desktop, os comandos de uso e a Fase F.

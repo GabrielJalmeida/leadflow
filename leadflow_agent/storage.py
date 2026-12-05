@@ -5,13 +5,15 @@ import sqlite3
 from pathlib import Path
 from uuid import uuid4
 
+from .autopilot.schema import AUTOMATION_SCHEMA
+from .local_installation import create_backup, installation_paths, InstallationError
 from .contracts import lead_evidence_contract
 from .dedupe import LeadIdentityIndex
 from .models import Lead, ResearchReport, lead_from_dict, utc_now_iso
 from .scoring import score_lead
 
 
-DB_SCHEMA_VERSION = 9
+DB_SCHEMA_VERSION = 11
 
 ARCHIVED_STAGES = {"ignored", "hidden"}
 LEAD_STAGES = {
@@ -158,8 +160,28 @@ class LeadStore:
         self.path = Path(db_path)
         self.conn = sqlite3.connect(self.path)
         self.conn.execute("PRAGMA foreign_keys=ON")
-        self.conn.executescript(SCHEMA)
-        self._migrate_existing_database()
+        try:
+            version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+            if version > DB_SCHEMA_VERSION:
+                raise InstallationError("Este banco pertence a uma versão mais recente do LeadFlow.")
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            if version < DB_SCHEMA_VERSION:
+                with self.conn:
+                    self.conn.execute("BEGIN IMMEDIATE")
+                    version = self.conn.execute("PRAGMA user_version").fetchone()[0]
+                    if version > DB_SCHEMA_VERSION:
+                        raise InstallationError("Este banco pertence a uma versão mais recente do LeadFlow.")
+                    if version < DB_SCHEMA_VERSION:
+                        tables = {row[0] for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                        if {"leads", "research_runs"}.issubset(tables):
+                            create_backup(installation_paths(), self.path.resolve(), prefix="leadflow-pre-migracao")
+                        for statement in (SCHEMA + AUTOMATION_SCHEMA).split(";"):
+                            if statement.strip() and not statement.strip().startswith("PRAGMA journal_mode"):
+                                self.conn.execute(statement)
+                        self._migrate_existing_database()
+        except BaseException:
+            self.conn.close()
+            raise
 
     def _migrate_existing_database(self) -> None:
         """Small idempotent migration layer for v0.x SQLite databases."""
@@ -226,7 +248,6 @@ class LeadStore:
         self.conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
         self.conn.execute("CREATE TABLE IF NOT EXISTS lead_interactions (id INTEGER PRIMARY KEY AUTOINCREMENT, lead_key TEXT NOT NULL, occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, kind TEXT NOT NULL DEFAULT 'note', channel TEXT NOT NULL DEFAULT 'manual', outcome TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', FOREIGN KEY (lead_key) REFERENCES leads(lead_key))")
         self.conn.execute(f"PRAGMA user_version={DB_SCHEMA_VERSION}")
-        self.conn.commit()
 
     def close(self) -> None:
         self.conn.close()

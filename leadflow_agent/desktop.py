@@ -20,7 +20,7 @@ from typing import Any
 from . import __version__
 from .config import Settings
 from .local_installation import (
-    InstallationError, activate_pending_data, create_backup, desktop_lock, installation_paths,
+    InstallationError, activate_pending_data, desktop_lock, installation_paths,
     runtime_config, sqlite_metadata,
 )
 
@@ -136,9 +136,6 @@ def _start_server(listener: socket.socket, frontend: Path, port: int, show_brows
                 metadata = sqlite_metadata(database)
                 if metadata["schema"] > DB_SCHEMA_VERSION:
                     raise InstallationError("Este banco pertence a uma versão mais recente do LeadFlow.")
-                if metadata["schema"] < DB_SCHEMA_VERSION:
-                    create_backup(paths, database, prefix="leadflow-pre-migracao")
-                    log.info("Cópia pré-migração criada.")
             elif config.get("database") and not os.environ.get("LEADFLOW_DB", "").strip():
                 raise InstallationError("A base selecionada está indisponível. Confira o caminho ou restaure um backup.")
             with closing(LeadStore(str(database))):

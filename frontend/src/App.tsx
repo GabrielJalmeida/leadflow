@@ -6,6 +6,7 @@ import type { LeadCard, LeadFlowSettings, LifecycleStatus, RunSnapshot, SearchPa
 import { providerLabel, runStatusLabel } from './lib/ptBR'
 import { NavRail } from './components/NavRail'
 import type { View } from './components/NavRail'
+import { ProspectingPanel } from './components/ProspectingPanel'
 import { DailyWorklist, ReviewWorklist } from './components/CommercialWorklists'
 import type { InspectorSection } from './components/CommercialWorklists'
 import { stageLabel } from './lib/commercial'
@@ -22,12 +23,13 @@ import { useWorkspaceStore } from './store/useWorkspaceStore'
 const terminal = new Set(['completed', 'partial_budget', 'partial_results', 'cancelled', 'failed'])
 
 const viewLabels: Record<View, string> = {
-  installation: 'Instalação e backup', today: 'Hoje', review: 'Revisão de leads', pipeline: 'Pipeline',
+  autopilot: 'Autopilot', installation: 'Instalação e backup', today: 'Hoje', review: 'Revisão de leads', pipeline: 'Pipeline',
   discover: 'Descobrir', queue: 'Fila de contato', followups: 'Follow-ups', contacted: 'Contactados', ignored: 'Ignorados', accepted: 'Aceitos', hidden: 'Escondidos', settings: 'Configurações',
 }
 
 function App() {
   const [view, setView] = useState<View>('discover')
+  const [prospectingRun, setProspectingRun] = useState<number | undefined>()
   const [inspectorSection, setInspectorSection] = useState<InspectorSection>()
   const [archiveNotice, setArchiveNotice] = useState<LeadCard | null>(null)
   const [run, setRun] = useState<RunSnapshot | null>(null)
@@ -63,7 +65,7 @@ function App() {
   const providers = useQuery({ queryKey: ['providers'], queryFn: api.providers, enabled: health.isSuccess })
   const followUps = useQuery({ queryKey: ['follow-ups'], queryFn: () => api.followUps(false), enabled: health.isSuccess && view === 'followups', refetchInterval: 30000 })
   const libraryStatus = view === 'ignored' ? 'ignored' : view === 'accepted' ? 'accepted' : view === 'hidden' ? 'hidden' : view === 'contacted' ? 'contacted' : 'all'
-  const library = useQuery({ queryKey: ['leads', libraryStatus], queryFn: () => api.listLeads(libraryStatus), enabled: health.isSuccess && view !== 'discover' && view !== 'queue' && view !== 'settings' && view !== 'installation' })
+  const library = useQuery({ queryKey: ['leads', libraryStatus], queryFn: () => api.listLeads(libraryStatus), enabled: health.isSuccess && view !== 'discover' && view !== 'queue' && view !== 'settings' && view !== 'installation' && view !== 'autopilot' })
   const queue = useQuery({ queryKey: ['queue'], queryFn: api.getQueue, enabled: health.isSuccess && view === 'queue', refetchInterval: 5000 })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: api.settings, enabled: health.isSuccess && health.data.database_ready !== false, staleTime: 5 * 60 * 1000, retry: 1 })
   const settingsMutation = useMutation({ mutationFn: api.updateSettings, onSuccess: (response) => {
@@ -96,6 +98,7 @@ function App() {
     void queryClient.invalidateQueries({ queryKey: ['leads'] })
     void queryClient.invalidateQueries({ queryKey: ['queue'] })
     void queryClient.invalidateQueries({ queryKey: ['follow-ups'] })
+    void queryClient.invalidateQueries({ queryKey: ['prospecting-run'] })
   }
 
   function openLead(lead: LeadCard, section?: InspectorSection) {
@@ -301,8 +304,10 @@ function App() {
               </div>}
               {view === 'discover' && run?.status === 'cancelled' && <div className="message-bar message-bar--warning" role="status">Pesquisa cancelada.</div>}
               {view === 'discover' && quotaPartial && result && <PartialRunSummary summary={result.run} />}
+              {view === 'discover' && run?.db_run_id && result && terminal.has(run.status) && <div className="batch-toolbar"><span>Pesquisa persistida · qualificação comercial complementar</span><button className="button button--quiet" onClick={() => { setProspectingRun(run.db_run_id!); setView('autopilot') }}>Abrir no Autopilot</button></div>}
               {view === 'installation' ? <InstallationPanel installation={installation.data} failed={installation.isError || health.isError}
                 onRefresh={refreshInstallation} onFinish={() => setView('discover')} />
+                : view === 'autopilot' ? <ProspectingPanel initialRun={prospectingRun} onRun={setProspectingRun} onSelect={openLead} onDiscover={() => setView('discover')} />
                 : view === 'today' ? <DailyWorklist {...worklists} />
                 : view === 'review' ? <ReviewWorklist {...worklists} />
                 : view === 'settings' ? <SettingsPanel health={health.data} value={settingsQuery.data?.settings} saving={settingsMutation.isPending} onSave={(value: LeadFlowSettings) => settingsMutation.mutate(value)} /> : view === 'pipeline' ? (

@@ -2,7 +2,7 @@ import type {
   ContactPreparation, LibraryResponse, LifecycleStatus, QueueResponse, FollowUpResponse,
   LeadFlowSettings, InteractionResponse, Health, LeadCard, ProfileCatalog, ProviderCatalog,
   ResearchContract, RunSnapshot, SearchPayload, SegmentCatalog, ProposalDraft, SavedProposal, LeadReview, LeadBrief, SavedBrief, TemplateVersion,
-  InstallationProvider, InstallationPreferences, InstallationStatus,
+  InstallationProvider, InstallationPreferences, InstallationStatus, AutomationTask, AutomationPolicy, AutomationMode, ProspectingRun, ProspectingView, DraftBatch,
 } from './types'
 
 const API_BASE = (import.meta.env.VITE_LEADFLOW_API || '/api/v1').replace(/\/+$/, '')
@@ -35,6 +35,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  autopilotDiagnostic: () => request<{ ok: boolean; state: string; mode: string; result: { message: string } | null; events: string[]; isolated: boolean; network_calls: number }>('/autopilot/prospecting/simulation-check', { method: 'POST', body: '{}' }),
+  prospectingRuns: () => request<{ items: ProspectingRun[] }>('/autopilot/prospecting/runs'),
+  prospectingRun: (id: number) => request<ProspectingView>(`/autopilot/prospecting/runs/${id}`),
+  evaluateProspecting: (id: number) => request<ProspectingView>(`/autopilot/prospecting/runs/${id}/evaluate`, { method: 'POST', body: '{}' }),
+  observeProspecting: (leadKey: string, observation: { criterion: string; status: 'confirmed' | 'absent' | 'unknown'; reference: string }) => request(`/autopilot/prospecting/leads/${encodeURIComponent(leadKey)}/observations`, { method: 'POST', body: JSON.stringify(observation) }),
+  prospectingDrafts: (id: number, leadKeys: string[]) => request<DraftBatch>(`/autopilot/prospecting/runs/${id}/drafts`, { method: 'POST', body: JSON.stringify({ lead_keys: leadKeys }) }),
+
+  automationPolicy: () => request<AutomationPolicy>('/autopilot/settings'),
+  saveAutomationPolicy: (policy: AutomationPolicy) => request<AutomationPolicy>('/autopilot/settings', { method: 'PUT', body: JSON.stringify(policy) }),
+  automationTasks: (leadKey?: string) => request<{ items: AutomationTask[] }>(`/autopilot/tasks${leadKey ? `?lead_key=${encodeURIComponent(leadKey)}` : ''}`),
+  automationTask: (id: string) => request<AutomationTask>(`/autopilot/tasks/${encodeURIComponent(id)}`),
+  createAutomationTask: (leadKey: string, requestId: string, mode: AutomationMode, generation = 0) => request<AutomationTask>('/autopilot/tasks', { method: 'POST', body: JSON.stringify({ lead_key: leadKey, request_id: requestId, mode, generation }) }),
+  automationAction: (task: AutomationTask, action: 'cancel' | 'release') => request<AutomationTask>(`/autopilot/tasks/${encodeURIComponent(task.id)}/${action}`, { method: 'POST', body: JSON.stringify({ revision: task.revision }) }),
+
   health: () => request<Health>('/health'),
   installation: () => request<InstallationStatus>('/setup'),
   saveProviderKey: (provider: InstallationProvider, key: string) => request<{ saved: boolean }>(`/setup/providers/${provider}`, { method: 'PUT', body: JSON.stringify({ key }) }),

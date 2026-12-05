@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../lib/api'
 import { ArrowRightRegular } from '@fluentui/react-icons'
 import { reviewChecks, stageLabel } from '../lib/commercial'
 import type { LeadCard } from '../lib/types'
 
-export type InspectorSection = 'review' | 'follow-up' | 'brief' | 'proposal'
+export type InspectorSection = 'review' | 'follow-up' | 'brief' | 'proposal' | 'autopilot'
 
 type Props = {
   leads: LeadCard[]
@@ -77,6 +79,8 @@ const groupLabels = {
 type Group = keyof typeof groupLabels
 
 export function DailyWorklist({ leads, loading, error, onSelect, onRetry }: Props) {
+  const automation = useQuery({ queryKey: ['autopilot-tasks'], queryFn: () => api.automationTasks(),
+    refetchInterval: query => query.state.data?.items.some(t => ['queued', 'running', 'retry_scheduled'].includes(t.state)) ? 1000 : 5000 })
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
@@ -99,6 +103,18 @@ export function DailyWorklist({ leads, loading, error, onSelect, onRetry }: Prop
   const entries = Object.entries(groups) as [Group, (typeof groups)[Group]][]
   return <section className="results-surface commercial-worklist">
     <header className="results-toolbar"><h2>Hoje</h2></header>
+    <section className="worklist-group">
+      <h3>Autopilot · Tarefas recentes</h3>
+      {automation.isError ? <p className="worklist-empty" role="alert">Não foi possível carregar as tarefas.</p>
+        : automation.data?.items.length ? <ul className="worklist-rows">{automation.data.items.slice(0, 10).map(task => {
+          const lead = leads.find(l => l.lead_key === task.lead_key)
+          const labels: Record<string, string> = { queued: 'Na fila', running: 'Executando', retry_scheduled: 'Aguardando tentativa', blocked: 'Bloqueada', succeeded: 'Rascunho pronto', failed: 'Falhou', cancelled: 'Cancelada' }
+          return <li key={task.id} className="worklist-row">
+            <div className="worklist-detail"><strong>{lead?.name ?? 'Lead'}</strong><span>{labels[task.state]} · {task.mode === 'simulation' ? 'Simulação' : 'Gemini'}</span></div>
+            {lead && <button className="button button--quiet" onClick={() => onSelect(lead, 'autopilot')}>Ver tarefa <ArrowRightRegular aria-hidden="true" /></button>}
+          </li>
+        })}</ul> : <p className="worklist-empty">Nenhuma tarefa recente.</p>}
+    </section>
     {loading || error ? <WorklistState loading={loading} error={error} onRetry={onRetry} /> : (
       <div className="worklist-groups">
         {entries.map(([group, items]) => <section className="worklist-group" key={group}>

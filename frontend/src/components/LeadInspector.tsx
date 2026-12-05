@@ -15,6 +15,7 @@ import {
 import { api } from '../lib/api'
 import { renderLeadPrompt } from '../lib/promptTemplate'
 import { ProposalPanel } from './ProposalPanel'
+import { AutomationPanel } from './AutomationPanel'
 import { LeadReviewPanel } from './LeadReviewPanel'
 import { LeadBriefPanel } from './LeadBriefPanel'
 import { stageLabel } from '../lib/commercial'
@@ -192,7 +193,7 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
       </div>
 
       <nav className="inspector-jumps" aria-label="Seções do lead">
-        <a href="#lead-review">Revisão</a><a href="#lead-follow-up">Follow-up</a>
+        <a href="#lead-review">Revisão</a><a href="#lead-autopilot">Autopilot</a><a href="#lead-follow-up">Follow-up</a>
         <a href="#lead-brief">Briefing e prévia</a><a href="#lead-proposal">Proposta</a>
       </nav>
       <div className="fit-hero">
@@ -280,6 +281,7 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
 
 
       <LeadReviewPanel lead={lead} onSave={onLeadUpdated} />
+      {lead.lead_key && <AutomationPanel key={lead.lead_key} lead={lead} />}
       <LeadSources sources={lead.evidence ?? []} />
 
       <section className="inspector-section">
