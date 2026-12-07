@@ -4,7 +4,7 @@ import { api } from '../lib/api'
 import { reviewChecks } from '../lib/commercial'
 import type { LeadCard, LeadReview } from '../lib/types'
 
-export function LeadReviewPanel({ lead, onSave }: { lead: LeadCard; onSave: (lead: LeadCard) => void }) {
+export function LeadReviewPanel({ lead, onSave, onContinue }: { lead: LeadCard; onSave: (lead: LeadCard) => void; onContinue: () => void }) {
   const [note, setNote] = useState(lead.review?.note ?? '')
   const review = useMutation({
     mutationFn: (status: LeadReview['status']) => api.saveReview(lead.lead_key!, status, note),
@@ -27,6 +27,8 @@ export function LeadReviewPanel({ lead, onSave }: { lead: LeadCard; onSave: (lea
         <button type="button" className="button button--primary" disabled={review.isPending} onClick={() => review.mutate('reviewed')}>Marcar revisado</button>
         <button type="button" className="button button--quiet" disabled={review.isPending} onClick={() => review.mutate('needs_more')}>Precisa de evidências</button>
       </div>
+      {lead.review?.status === 'reviewed' && ['new', 'accepted', 'queued'].includes(lead.lifecycle?.status ?? 'new') &&
+        <button type="button" className="button button--primary" onClick={onContinue}>Continuar para o primeiro contato</button>}
       {review.isSuccess && <p className="settings-help" role="status">Revisão registrada.</p>}
       {review.isError && <p className="settings-help" role="alert">{review.error.message}</p>}
     </>}

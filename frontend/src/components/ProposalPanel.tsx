@@ -93,6 +93,7 @@ function ProposalEditor({ lead, settings, persisted }: { lead: LeadCard; setting
     try {
       const response = await api.saveProposal(key, draft, revision)
       queryClient.setQueryData(['proposal', key], response)
+      void queryClient.invalidateQueries({ queryKey: ['operation', key] })
       setRevision(response.proposal.revision)
       setSaved(true)
       setError(false)

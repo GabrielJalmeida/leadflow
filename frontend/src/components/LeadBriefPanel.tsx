@@ -49,6 +49,7 @@ function BriefEditor({ lead, settings, saved }: { lead: LeadCard; settings?: Lea
     mutationFn: () => api.saveBrief(lead.lead_key!, draft, revision),
     onSuccess: response => {
       queryClient.setQueryData(['brief', lead.lead_key], response)
+      void queryClient.invalidateQueries({ queryKey: ['lead-production', lead.lead_key] })
       setRevision(response.brief.revision)
       setSavedUrl(response.brief.preview_url)
       setDraft({ objective: response.brief.objective, scope: response.brief.scope, preview_url: response.brief.preview_url })

@@ -14,6 +14,7 @@ import { SearchPanel } from './components/SearchPanel'
 import { PartialRunSummary, RunProgressPanel } from './components/RunProgressPanel'
 import { LeadTable } from './components/LeadTable'
 import { LeadInspector } from './components/LeadInspector'
+import { WhatsAppStartDialog } from './components/WhatsAppStartDialog'
 import { SettingsPanel } from './components/SettingsPanel'
 import { InstallationPanel } from './components/InstallationPanel'
 import { SalesPipeline } from './components/SalesPipeline'
@@ -30,6 +31,7 @@ const viewLabels: Record<View, string> = {
 function App() {
   const [view, setView] = useState<View>('discover')
   const [prospectingRun, setProspectingRun] = useState<number | undefined>()
+  const [reviewDialog, setReviewDialog] = useState<LeadCard | null>(null)
   const [inspectorSection, setInspectorSection] = useState<InspectorSection>()
   const [archiveNotice, setArchiveNotice] = useState<LeadCard | null>(null)
   const [run, setRun] = useState<RunSnapshot | null>(null)
@@ -102,10 +104,15 @@ function App() {
   }
 
   function openLead(lead: LeadCard, section?: InspectorSection) {
+    if (section === 'review' && lead.lead_key && ['new', 'accepted', 'queued'].includes(lead.lifecycle?.status ?? 'new')) {
+      setSelectedLead(null)
+      setReviewDialog(lead)
+      return
+    }
     setInspectorSection(section)
     setSelectedLead(lead)
     if (section && selectedLead?.lead_key === lead.lead_key && inspectorSection === section) {
-      const target = document.getElementById(`lead-${section}`)
+      const target = document.getElementById(section === 'production-real' ? 'lead-production' : `lead-${section}`)
       target?.scrollIntoView({ block: 'start' })
       target?.focus({ preventScroll: true })
     }
@@ -308,7 +315,7 @@ function App() {
               {view === 'installation' ? <InstallationPanel installation={installation.data} failed={installation.isError || health.isError}
                 onRefresh={refreshInstallation} onFinish={() => setView('discover')} />
                 : view === 'autopilot' ? <ProspectingPanel initialRun={prospectingRun} onRun={setProspectingRun} onSelect={openLead} onDiscover={() => setView('discover')} />
-                : view === 'today' ? <DailyWorklist {...worklists} />
+                : view === 'today' ? <DailyWorklist {...worklists} onReview={() => setView('review')} onDiscover={() => setView('discover')} />
                 : view === 'review' ? <ReviewWorklist {...worklists} />
                 : view === 'settings' ? <SettingsPanel health={health.data} value={settingsQuery.data?.settings} saving={settingsMutation.isPending} onSave={(value: LeadFlowSettings) => settingsMutation.mutate(value)} /> : view === 'pipeline' ? (
                 <SalesPipeline leads={library.data?.leads ?? []} loading={library.isPending && apiOnline}
@@ -360,8 +367,14 @@ function App() {
               </section>}
             </section>
             {selectedLead && <LeadInspector key={selectedLead.lead_key || selectedLead.name} lead={selectedLead} section={inspectorSection} onLeadUpdated={refreshLead}
+              onStartWhatsApp={lead => { setSelectedLead(null); setReviewDialog(lead) }}
               moving={lifecycleMutation.isPending || restoreMutation.isPending} onRestore={lead => restoreMutation.mutate(lead)} settings={settingsQuery.data?.settings} onClose={() => { setSelectedLead(null); setInspectorSection(undefined) }} onLifecycle={(lead, status) => lifecycleMutation.mutate({ lead, status })} onEnqueue={(lead, message) => enqueueMutation.mutate({ lead, message })} />}
           </div>
+          {reviewDialog && <WhatsAppStartDialog key={reviewDialog.lead_key} lead={reviewDialog}
+            onUpdate={refreshLead} onClose={() => setReviewDialog(null)} onStarted={() => {
+              setReviewDialog(null)
+              setView('today')
+            }} />}
           <footer className="statusbar"><div><StatusDot tone={apiOnline ? 'online' : 'offline'} label={apiOnline ? 'Núcleo conectado' : 'Núcleo desconectado'} /><span>Contrato {health.data?.frontend_contract_version ?? '—'}</span></div><div>{usage && view === 'discover' && <span>Buscas {usage.search_calls ?? 0} · IA {usage.llm_calls ?? 0} · HTTP {usage.website_audits ?? 0} · Navegador {usage.browser_audits ?? 0} · Visual {usage.visual_audits ?? 0}</span>}<span>LeadFlow alfa</span></div></footer>
         </main>
       </div>

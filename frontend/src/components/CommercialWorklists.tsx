@@ -4,8 +4,11 @@ import { api } from '../lib/api'
 import { ArrowRightRegular } from '@fluentui/react-icons'
 import { reviewChecks, stageLabel } from '../lib/commercial'
 import type { LeadCard } from '../lib/types'
+import { productionStates } from './ProductionPanel'
+import { operationStates } from './OperationsPanel'
+import { LeadContactChannels } from './LeadContactChannels'
 
-export type InspectorSection = 'review' | 'follow-up' | 'brief' | 'proposal' | 'autopilot'
+export type InspectorSection = 'review' | 'follow-up' | 'brief' | 'proposal' | 'autopilot' | 'production' | 'production-real' | 'operations'
 
 type Props = {
   leads: LeadCard[]
@@ -28,9 +31,17 @@ function WorklistState({ loading, error, onRetry }: Pick<Props, 'loading' | 'err
   return null
 }
 
+type ContactFilter = 'all' | 'with' | 'without'
+
+function matchesContact(filter: ContactFilter, contact: string | null | undefined) {
+  return filter === 'all' || Boolean(contact) === (filter === 'with')
+}
+
 export function ReviewWorklist({ leads, loading, error, onSelect, onRetry }: Props) {
   const [showReviewed, setShowReviewed] = useState(false)
   const [search, setSearch] = useState('')
+  const [instagram, setInstagram] = useState<ContactFilter>('all')
+  const [whatsapp, setWhatsApp] = useState<ContactFilter>('all')
   const candidates = leads.filter(lead => {
     const state = lead.lifecycle?.status ?? 'new'
     return lead.lead_key && !closingStages.has(state) && (lead.review || reviewStages.has(state))
@@ -40,18 +51,31 @@ export function ReviewWorklist({ leads, loading, error, onSelect, onRetry }: Pro
   const visible = candidates
     .filter(lead => (lead.review?.status === 'reviewed') === showReviewed)
     .filter(lead => `${lead.name} ${commercialLocation(lead)}`.toLocaleLowerCase('pt-BR').includes(searchText))
+    .filter(lead => matchesContact(instagram, lead.contact_channels?.instagram_url) &&
+      matchesContact(whatsapp, lead.contact_channels?.whatsapp_number))
     .map(lead => ({ lead, checks: reviewChecks(lead) }))
     .sort((a, b) => Number(b.lead.review?.status === 'needs_more') - Number(a.lead.review?.status === 'needs_more') ||
       b.checks.length - a.checks.length)
 
   return <section className="results-surface commercial-worklist">
     <header className="results-toolbar"><h2>Revisão de leads</h2></header>
+    <p className="worklist-guide">Clique em Revisar para conferir o site da empresa e iniciar o primeiro contato.</p>
     <div className="worklist-toolbar">
       <div aria-label="Filtrar revisão" role="group" className="worklist-filters">
         <button type="button" className="button button--quiet" aria-pressed={!showReviewed} onClick={() => setShowReviewed(false)}>Pendentes ({candidates.length - reviewedCount})</button>
         <button type="button" className="button button--quiet" aria-pressed={showReviewed} onClick={() => setShowReviewed(true)}>Revisados ({reviewedCount})</button>
       </div>
       <label className="field"><span>Buscar na revisão</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
+      <label className="field"><span>Instagram</span>
+        <select aria-label="Filtrar por Instagram" value={instagram} onChange={event => setInstagram(event.target.value as ContactFilter)}>
+          <option value="all">Todos</option><option value="with">Com Instagram</option><option value="without">Sem Instagram</option>
+        </select>
+      </label>
+      <label className="field"><span>WhatsApp</span>
+        <select aria-label="Filtrar por número para WhatsApp" value={whatsapp} onChange={event => setWhatsApp(event.target.value as ContactFilter)}>
+          <option value="all">Todos</option><option value="with">Com número para WhatsApp</option><option value="without">Sem número para WhatsApp</option>
+        </select>
+      </label>
     </div>
     {loading || error ? <WorklistState loading={loading} error={error} onRetry={onRetry} />
       : visible.length ? <ul className="worklist-rows">
@@ -60,6 +84,7 @@ export function ReviewWorklist({ leads, loading, error, onSelect, onRetry }: Pro
             <strong>{lead.name}</strong><span>{commercialLocation(lead)}</span>
           </button>
           <div className="worklist-detail">
+            <LeadContactChannels lead={lead} />
             <small>{stageLabel(lead.lifecycle?.status)}</small>
             {lead.review?.note && <span>{lead.review.note}</span>}
             {!showReviewed && <span>{checks.length ? checks.join(' · ') : 'Conferir fontes antes de aceitar'}</span>}
@@ -78,9 +103,13 @@ const groupLabels = {
 } as const
 type Group = keyof typeof groupLabels
 
-export function DailyWorklist({ leads, loading, error, onSelect, onRetry }: Props) {
+export function DailyWorklist({ leads, loading, error, onSelect, onRetry, onReview, onDiscover }: Props & {
+  onReview: () => void; onDiscover: () => void
+}) {
   const automation = useQuery({ queryKey: ['autopilot-tasks'], queryFn: () => api.automationTasks(),
     refetchInterval: query => query.state.data?.items.some(t => ['queued', 'running', 'retry_scheduled'].includes(t.state)) ? 1000 : 5000 })
+  const production = useQuery({ queryKey: ['production-pending'], queryFn: api.pendingProduction })
+  const operations = useQuery({ queryKey: ['operations-pending'], queryFn: api.pendingOperations, refetchInterval: 5000 })
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
@@ -101,8 +130,46 @@ export function DailyWorklist({ leads, loading, error, onSelect, onRetry }: Prop
     if (group) groups[group].push({ lead, when })
   }
   const entries = Object.entries(groups) as [Group, (typeof groups)[Group]][]
+  const hasReviewableLeads = leads.some(lead => lead.lead_key && !closingStages.has(lead.lifecycle?.status ?? 'new') && (lead.review || reviewStages.has(lead.lifecycle?.status ?? 'new')))
   return <section className="results-surface commercial-worklist">
     <header className="results-toolbar"><h2>Hoje</h2></header>
+    <section className="worklist-group">
+      <h3>Conversas com clientes</h3>
+      {operations.isPending ? <p className="worklist-empty" role="status">Carregando acompanhamentos…</p>
+        : operations.isError ? <p role="alert" className="worklist-empty">Não foi possível carregar a operação real.</p>
+        : operations.data?.items.length ? <ul className="worklist-rows">{operations.data.items.map(item => {
+          const lead = leads.find(candidate => candidate.lead_key === item.lead_key)
+          const next = item.payment_state === 'paid' ? 'Preparar entrega'
+            : item.payment_state === 'awaiting_payment' ? 'Acompanhar Pix'
+              : item.whatsapp_notice || (item.contact_state === 'approved' ? 'Acompanhar primeiro contato'
+                : item.contact_state === 'contacted' ? 'Acompanhar resposta' : item.contact_state === 'interested' ? 'Interesse · preparar conceito ou protótipo' : operationStates[item.contact_state])
+          return <li key={item.lead_key} className="worklist-row">
+            <div className="worklist-detail"><strong>{lead?.name ?? 'Lead'}</strong><span className="operation-notice"
+              data-kind={item.payment_state === 'awaiting_payment' || item.whatsapp_notice?.startsWith('Pagamento') ? 'payment' : item.contact_state === 'interested' && item.payment_state === 'none' ? 'creative' : 'other'}>{next}</span></div>
+            {lead && <button className="button button--quiet" type="button" onClick={() => onSelect(lead, 'operations')}>Abrir conversa</button>}
+          </li>
+        })}</ul> : !loading && !error && <div className="worklist-start">
+          <p>{hasReviewableLeads
+            ? 'Comece revisando uma empresa. Os contatos em andamento aparecem aqui.'
+            : 'Comece buscando empresas em Descobrir. Depois, revise um lead para preparar o primeiro contato.'}</p>
+          {hasReviewableLeads
+            ? <button type="button" className="button button--primary" onClick={onReview}>Revisar leads</button>
+            : <button type="button" className="button button--primary" onClick={onDiscover}>Buscar leads</button>}
+        </div>}
+    </section>
+    {production.data?.items.length ? <section className="worklist-group">
+      <h3>Produção assistida · Pendências</h3>
+      <ul className="worklist-rows">{production.data.items.slice(0, 10).map(item => {
+        const lead = leads.find(l => l.lead_key === item.lead_key)
+        return <li key={item.id} className="worklist-row">
+          <div className="worklist-detail"><strong>{lead?.name ?? 'Lead'}</strong>
+            <span>{item.kind === 'concept' ? 'Conceito visual' : 'Site estático'} · {productionStates[item.state]} · {item.mode === 'real' ? 'Operação real' : 'Simulação'}</span>
+          </div>
+          {lead && <button className="button button--quiet" type="button" onClick={() => onSelect(lead, item.mode === 'real' ? 'production-real' : 'production')}>Abrir produção</button>}
+        </li>
+      })}</ul>
+    </section> : null}
+
     <section className="worklist-group">
       <h3>Autopilot · Tarefas recentes</h3>
       {automation.isError ? <p className="worklist-empty" role="alert">Não foi possível carregar as tarefas.</p>

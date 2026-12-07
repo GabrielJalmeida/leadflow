@@ -16,6 +16,11 @@ import { api } from '../lib/api'
 import { renderLeadPrompt } from '../lib/promptTemplate'
 import { ProposalPanel } from './ProposalPanel'
 import { AutomationPanel } from './AutomationPanel'
+import { ConversationPanel } from './ConversationPanel'
+import { ProductionPanel } from './ProductionPanel'
+import { OperationsPanel } from './OperationsPanel'
+import { LeadNextAction } from './LeadNextAction'
+import type { GuidedTarget } from './LeadNextAction'
 import { LeadReviewPanel } from './LeadReviewPanel'
 import { LeadBriefPanel } from './LeadBriefPanel'
 import { stageLabel } from '../lib/commercial'
@@ -58,6 +63,7 @@ type Props = {
   lead: LeadCard | null
   onClose: () => void
   onLeadUpdated: (lead: LeadCard) => void
+  onStartWhatsApp: (lead: LeadCard) => void
   section?: InspectorSection
   moving?: boolean
   onRestore?: (lead: LeadCard) => void
@@ -66,7 +72,7 @@ type Props = {
   settings?: LeadFlowSettings
 }
 
-export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnqueue, onRestore, moving, section, settings }: Props) {
+export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, onLifecycle, onEnqueue, onRestore, moving, section, settings }: Props) {
   const { launch, state: promptState } = usePromptLauncher()
   const [contact, setContact] = useState<ContactPreparation | null>(null)
   const [message, setMessage] = useState('')
@@ -80,6 +86,8 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
   const [savingFollowUp, setSavingFollowUp] = useState(false)
   const [followUpError, setFollowUpError] = useState('')
   const [interactions, setInteractions] = useState<LeadInteraction[]>([])
+  const [visit, setVisit] = useState<{ target: GuidedTarget; number: number }>()
+  const [historyVersion, setHistoryVersion] = useState(0)
   const [interactionNote, setInteractionNote] = useState('')
   const [savingInteraction, setSavingInteraction] = useState(false)
   const lifecycle = lead?.lifecycle?.status ?? 'new'
@@ -87,10 +95,25 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
   const canQueue = lifecycle !== 'contacted' && !archived
   useEffect(() => {
     if (!section) return
-    const target = document.getElementById(`lead-${section}`)
+    const target = document.getElementById(section === 'production-real' ? 'lead-production' : `lead-${section}`)
     target?.scrollIntoView({ block: 'start' })
     target?.focus({ preventScroll: true })
   }, [section, lead?.lead_key])
+
+  useEffect(() => {
+    if (!visit) return
+    const frame = requestAnimationFrame(() => {
+      const id = visit.target === 'production-real' ? 'production' : visit.target
+      const target = document.getElementById(`lead-${id}`) ?? document.getElementById('lead-operations')
+      target?.scrollIntoView({ block: 'start' })
+      target?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [visit])
+
+  function navigate(target: GuidedTarget) {
+    setVisit(previous => ({ target, number: (previous?.number ?? 0) + 1 }))
+  }
 
   const leadKey = lead?.lead_key
   useEffect(() => {
@@ -100,7 +123,7 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
       if (!stale) setInteractions(current => [...current, ...items.filter(item => !current.some(saved => saved.id === item.id))])
     }).catch(() => { if (!stale) setInteractionError('Não foi possível carregar o histórico comercial.') })
     return () => { stale = true }
-  }, [leadKey])
+  }, [leadKey, historyVersion])
 
   const socials = useMemo(() => lead?.contact?.socials ?? [], [lead])
   if (!lead) return null
@@ -192,10 +215,14 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
         </button>
       </div>
 
-      <nav className="inspector-jumps" aria-label="Seções do lead">
-        <a href="#lead-review">Revisão</a><a href="#lead-autopilot">Autopilot</a><a href="#lead-follow-up">Follow-up</a>
+      {lead.lead_key && <LeadNextAction lead={lead} onNavigate={navigate} />}
+      <details className="inspector-tools">
+        <summary>Ferramentas do lead</summary>
+        <nav className="inspector-jumps" aria-label="Seções do lead">
+        <a href="#lead-review">Revisão</a><a href="#lead-autopilot">Autopilot</a>{lead.lead_key && <><a href="#lead-operations" onClick={event => { event.preventDefault(); navigate('operations') }}>Conversa com cliente</a><a href="#lead-simulated-conversation">Simulação</a><a href="#lead-production">Produção</a></>}<a href="#lead-follow-up">Follow-up</a>
         <a href="#lead-brief">Briefing e prévia</a><a href="#lead-proposal">Proposta</a>
-      </nav>
+        </nav>
+      </details>
       <div className="fit-hero">
         <div className="fit-orb" style={{ '--fit': `${Math.min(100, Math.max(0, lead.opportunity?.score ?? 0)) * 3.6}deg` } as React.CSSProperties}>
           <div><strong>{lead.opportunity?.score ?? 0}</strong><span>pot.</span></div>
@@ -280,8 +307,20 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onLifecycle, onEnq
       </section>
 
 
-      <LeadReviewPanel lead={lead} onSave={onLeadUpdated} />
-      {lead.lead_key && <AutomationPanel key={lead.lead_key} lead={lead} />}
+      <LeadReviewPanel lead={lead} onSave={onLeadUpdated} onContinue={() => navigate('operations')} />
+      {lead.lead_key && <>
+        <AutomationPanel key={lead.lead_key} lead={lead} />
+        <ConversationPanel key={`conversation-${lead.lead_key}`} leadKey={lead.lead_key} />
+        <OperationsPanel key={`operations-${lead.lead_key}`} leadKey={lead.lead_key}
+          onStartWhatsApp={() => onStartWhatsApp(lead)}
+          reviewed={lead.review?.status === 'reviewed'} autoOpen={section === 'operations'}
+          openRequest={visit && ['operations', 'accept', 'payment', 'delivery'].includes(visit.target) ? visit.number : undefined}
+          onLeadChanged={next => { onLeadUpdated(next); setHistoryVersion(version => version + 1) }}
+          onOpenProduction={() => navigate('production-real')} />
+        <ProductionPanel leadKey={lead.lead_key} initialMode={section === 'production-real' ? 'real' : 'simulation'}
+          autoOpen={section === 'production' || section === 'production-real'}
+          realRequest={visit?.target === 'production-real' ? visit.number : undefined} />
+      </>}
       <LeadSources sources={lead.evidence ?? []} />
 
       <section className="inspector-section">

@@ -91,3 +91,165 @@ CREATE TABLE IF NOT EXISTS commercial_assessments (
 );
 CREATE INDEX IF NOT EXISTS commercial_assessments_run ON commercial_assessments(run_id,lead_key,id DESC);
 """
+
+# Simulated conversations are separate from actual lead interaction history.
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS simulated_conversation_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_key TEXT NOT NULL REFERENCES leads(lead_key),
+    request_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('reply','follow_up','proposal')),
+    incoming TEXT,
+    intent TEXT,
+    draft TEXT,
+    state TEXT NOT NULL CHECK(state IN ('open','interested','review','deferred','declined','opted_out')),
+    created_at TEXT NOT NULL,
+    UNIQUE(lead_key,request_id)
+);
+CREATE INDEX IF NOT EXISTS simulated_conversations_lead ON simulated_conversation_entries(lead_key,id DESC);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS production_requests (
+    id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL DEFAULT 'simulation' CHECK(mode IN ('simulation','real')),
+    lead_key TEXT NOT NULL REFERENCES leads(lead_key),
+    kind TEXT NOT NULL CHECK(kind IN ('concept','site')),
+    state TEXT NOT NULL CHECK(state IN ('waiting_human','in_review','revision_requested','approved')),
+    revision INTEGER NOT NULL DEFAULT 0,
+    context_json TEXT NOT NULL,
+    parent_id TEXT REFERENCES production_requests(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(lead_key,kind,mode)
+);
+CREATE INDEX IF NOT EXISTS production_pending ON production_requests(state,updated_at DESC);
+CREATE TABLE IF NOT EXISTS production_artifacts (
+    request_id TEXT NOT NULL REFERENCES production_requests(id),
+    version INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK(size>0),
+    source TEXT NOT NULL CHECK(source IN ('chatgpt','local')),
+    content BLOB NOT NULL,
+    created_at TEXT NOT NULL,
+    decision TEXT CHECK(decision IN ('approve','changes')),
+    review_note TEXT NOT NULL DEFAULT '',
+    reviewed_at TEXT,
+    PRIMARY KEY(request_id,version)
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS site_specs (
+    request_id TEXT NOT NULL REFERENCES production_requests(id),
+    revision INTEGER NOT NULL CHECK(revision>=1),
+    settings_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(request_id,revision)
+);
+"""
+
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS commercial_orders (
+    lead_key TEXT PRIMARY KEY REFERENCES leads(lead_key),
+    revision INTEGER NOT NULL,
+    channel TEXT NOT NULL,
+    permission_reference TEXT NOT NULL DEFAULT '',
+    website_review TEXT NOT NULL,
+    website_reference TEXT NOT NULL DEFAULT '',
+    contact_state TEXT NOT NULL CHECK(contact_state IN ('approved','contacted','interested','declined','opted_out')),
+    payment_state TEXT NOT NULL CHECK(payment_state IN ('none','awaiting_payment','paid')),
+    proposal_revision INTEGER,
+    proposal_json TEXT,
+    payment_reference TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS commercial_order_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_key TEXT NOT NULL REFERENCES commercial_orders(lead_key),
+    kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS commercial_order_timeline ON commercial_order_events(lead_key,id DESC);
+CREATE TABLE IF NOT EXISTS commercial_deployments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lead_key TEXT NOT NULL REFERENCES commercial_orders(lead_key),
+    job_id TEXT NOT NULL,
+    artifact_version INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    hosting_reference TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('publish','rollback')),
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(job_id,artifact_version) REFERENCES production_artifacts(request_id,version)
+);
+CREATE INDEX IF NOT EXISTS commercial_deployments_latest ON commercial_deployments(lead_key,id DESC);
+"""
+
+
+def stage_production_upgrade(connection):
+    """Preserve schema 14 requests and their dependent artifacts for mode-aware uniqueness."""
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(production_requests)")}
+    if not columns or "mode" in columns:
+        return ()
+    tables = ("production_requests", "production_artifacts", "site_specs")
+    existing = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    staged = []
+    for table in reversed(tables):
+        if table in existing:
+            connection.execute(f"CREATE TEMP TABLE old_{table} AS SELECT * FROM {table}")
+            connection.execute(f"DROP TABLE {table}")
+            staged.append(table)
+    return tuple(reversed(staged))
+
+
+def restore_production_upgrade(connection, tables):
+    for table in tables:
+        columns = ",".join(row[1] for row in connection.execute(f"PRAGMA temp.table_info(old_{table})"))
+        connection.execute(f"INSERT INTO {table}({columns}) SELECT {columns} FROM old_{table}")
+        connection.execute(f"DROP TABLE old_{table}")
+
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS whatsapp_preferences (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    offer TEXT NOT NULL DEFAULT '',
+    template_name TEXT NOT NULL DEFAULT '',
+    template_language TEXT NOT NULL DEFAULT 'pt_BR',
+    flyer BLOB,
+    flyer_type TEXT
+);
+INSERT OR IGNORE INTO whatsapp_preferences(id) VALUES(1);
+CREATE TABLE IF NOT EXISTS whatsapp_threads (
+    lead_key TEXT PRIMARY KEY REFERENCES commercial_orders(lead_key),
+    phone_id TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    first_method TEXT CHECK(first_method IN ('web','flyer')),
+    paused INTEGER NOT NULL DEFAULT 0,
+    notice TEXT,
+    UNIQUE(phone_id, recipient)
+);
+CREATE TABLE IF NOT EXISTS whatsapp_inbox (
+    message_id TEXT PRIMARY KEY,
+    lead_key TEXT NOT NULL REFERENCES whatsapp_threads(lead_key),
+    received INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS whatsapp_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    dedupe_key TEXT UNIQUE NOT NULL,
+    lead_key TEXT NOT NULL REFERENCES whatsapp_threads(lead_key),
+    kind TEXT NOT NULL CHECK(kind IN ('reply','flyer')),
+    payload_json TEXT NOT NULL,
+    flyer BLOB,
+    flyer_type TEXT,
+    send_after INTEGER NOT NULL,
+    expires INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('queued','sending','sent','failed','uncertain','cancelled')),
+    provider_id TEXT,
+    started INTEGER
+);
+CREATE INDEX IF NOT EXISTS whatsapp_due ON whatsapp_outbox(state, send_after);
+"""

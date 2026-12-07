@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { exampleFields, renderTemplate, unknownTemplateTokens } from '../lib/promptTemplate'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
+import { WhatsAppSettings } from './WhatsAppSettings'
 import type { Health, LeadFlowSettings } from '../lib/types'
 
 const AI_OPTIONS = {
@@ -128,6 +129,7 @@ export function SettingsPanel({ health, value, saving, onSave }: Props) {
           {unknown.length > 0 && <p className="settings-help" role="status">Variáveis sem valor automático: {unknown.join(', ')}</p>}
           <details className="settings-prompt-preview"><summary>Prévia com exemplo</summary><pre>{renderTemplate(draft[editor.key], exampleFields)}</pre></details>
           <div className="settings-card__footer"><span>{draft[editor.key].length.toLocaleString('pt-BR')} / {editor.limit.toLocaleString('pt-BR')} caracteres</span><button className="button button--quiet" type="button" disabled={blocked} onClick={() => update(editor.key, DEFAULT_SETTINGS[editor.key])}>Restaurar padrão</button></div>
+          {editor.id === 'contact' && <WhatsAppSettings />}
         </section>})}
         <section id="settings-reference" className="settings-card settings-card--reference"><div className="settings-card__head"><div><span className="settings-card__index"><SectionIcon id="reference" /></span><div><p className="section-kicker">Referência rápida</p><h2>Variáveis disponíveis</h2><p>O LeadFlow substitui os comandos pelos dados do lead. Clique para copiar.</p></div></div><span className="settings-chip settings-chip--soft">6 variáveis</span></div><div className="variable-grid">{VARIABLES.map(([token, label, description]) => <button type="button" key={token} className="variable-card" onClick={() => void copyToken(token)} aria-label={`Copiar ${token}`}><div className="variable-card__top"><code>{token}</code><span>{copyStatus?.token === token ? (copyStatus.ok ? 'Copiado' : 'Não copiado') : 'Copiar'}</span></div><strong>{label}</strong><small>{description}</small></button>)}</div><p className="lf-copy-status" role="status">{copyStatus ? (copyStatus.ok ? `${copyStatus.token} copiado.` : 'Não foi possível copiar. Selecione a variável manualmente.') : ''}</p></section>
         <section id="settings-versions" className="settings-card">

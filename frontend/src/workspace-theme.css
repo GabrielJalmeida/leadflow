@@ -535,3 +535,90 @@ input[type=checkbox]:disabled { cursor: not-allowed; }
 .prospect-signal > button { justify-self: start; }
 .prospect-ref { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; margin: 2px 0; }
 .prospect-observation { display: grid; gap: 8px; }
+
+.site-preview-dialog {
+  width: min(1120px, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  background: #202638;
+  color: var(--text);
+  border: 1px solid #485368;
+  border-radius: 14px;
+  padding: clamp(12px, 3vw, 22px);
+}
+.site-preview-dialog::backdrop { background: #0a0f1ccc; }
+.site-preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.site-preview-canvas { display: grid; place-items: center; background: #101623; border-radius: 12px; }
+.site-preview-canvas iframe { display: block; width: 100%; height: min(52vh, 640px); border: 0; background: white; border-radius: 10px; }
+.site-preview-canvas iframe.is-mobile { width: min(390px, 100%); }
+.site-preview-checks { margin-top: 1rem; font-size: .88rem; overflow-wrap: anywhere; }
+.site-preview-checks ul { padding-left: 1.4rem; }
+
+#lead-operations { display: grid; gap: 10px; }
+#lead-operations > .button { justify-self: start; }
+#lead-operations p { margin: 0; overflow-wrap: anywhere; }
+#lead-operations a, #lead-production a { overflow-wrap: anywhere; }
+#lead-operations label { display: grid; gap: 5px; min-width: 0; }
+#lead-operations label.operation-check { display: flex; align-items: flex-start; gap: 8px; }
+#lead-operations textarea {
+  width: 100%; min-width: 0; padding: 9px 11px; resize: vertical; font: inherit; color: var(--text);
+  background: var(--lf-field); border: 1px solid #485368; border-radius: 10px;
+}
+.operation-form, .operation-step, .operation-suggestion { display: grid; gap: 9px; }
+.operation-form { min-width: 0; border: 0; margin: 6px 0; padding: 0; }
+.operation-form > .button, .operation-suggestion > .button { justify-self: start; }
+.operation-site-review summary { cursor: pointer; color: var(--text-2); }
+.operation-site-review > label { margin-top: 8px; }
+.operation-step { border-top: 1px solid var(--border); padding-top: 10px; }
+.operation-step h3 { margin: 0; font-size: 14px; }
+.operation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.operation-history summary { cursor: pointer; color: var(--text); }
+.operation-history ul { list-style: none; margin: 8px 0; padding: 0; }
+.operation-history li { display: grid; gap: 4px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.operation-history time { font-size: 11px; color: var(--text-3); }
+
+.lead-next-action {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  margin: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--lf-field);
+}
+.lead-next-action h3,
+.lead-next-action p,
+.worklist-start p { margin: 0; }
+.lead-next-action h3 { color: var(--text-2); font-size: 12px; }
+.lead-next-action p, .worklist-guide, .worklist-start p { color: var(--text-2); line-height: 1.45; }
+.lead-next-action .button, .worklist-start .button { justify-self: start; margin-top: 3px; }
+.inspector-tools > summary { padding: 8px 14px; color: var(--text-2); cursor: pointer; }
+.worklist-guide { margin: 0; padding: 10px 16px; }
+.worklist-start { display: grid; gap: 8px; padding: 8px 16px 14px; }
+
+.whatsapp-start-dialog {
+  width: min(500px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--lf-field);
+}
+.whatsapp-start-dialog::backdrop { background: rgba(7, 10, 20, .75); }
+.whatsapp-start-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.whatsapp-start-dialog h2 { margin: 0; font-size: 19px; }
+.whatsapp-start-dialog .operation-actions { margin-top: 12px; }
+.operation-notice { border-inline-start: 3px solid #80c7a0; padding-inline-start: 7px; }
+.operation-notice[data-kind="payment"] { border-color: #ebc66e; }
+.operation-notice[data-kind="creative"] { border-color: #f78d94; }
+
+.lead-contact-channels { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.lead-contact-channels small, .lead-contact-channels a { font-size: 12px; }
+.whatsapp-start-dialog .lead-contact-channels { margin-bottom: 12px; }
+
+.whatsapp-settings { display: grid; gap: 10px; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.whatsapp-settings h3 { margin: 0; }
+.whatsapp-flyer-preview { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.whatsapp-flyer-preview img { max-width: min(100%, 160px); max-height: 160px; object-fit: contain; border-radius: 6px; }
+.whatsapp-flyer-actions { display: grid; gap: 8px; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.whatsapp-flyer-actions p { margin: 0; }

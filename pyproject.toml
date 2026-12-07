@@ -30,4 +30,4 @@ exclude = ["tests*", "data*", "output*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-"leadflow_agent.autopilot" = ["SKILL.md"]
+"leadflow_agent.autopilot" = ["SKILL.md", "PRODUCTION_SKILL.md"]

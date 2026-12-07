@@ -1,3 +1,30 @@
+## Windows x64 refresh — F.04–F.08
+
+- Added guided lead review, contact-channel filters, direct WhatsApp Web launch and a local commercial history.
+- Added assisted concept, prototype and website production, versioned previews, and manual Pix and delivery tracking.
+- Added the official WhatsApp Cloud API connector for incoming replies, human handoff and approved image templates, with an additive SQLite schema 16 migration.
+- The owner confirmed the portable Windows executable is functional. The live WhatsApp connection is pending.
+
+## Unreleased — F.06 site workbench
+
+- Added versioned SiteSpec and a downloadable static draft with reusable landing-page sections.
+- Added desktop and mobile projections of imported ZIP versions, with a report on basic HTML and local assets.
+- Isolated the projection from JavaScript, external network resources and form actions.
+- Added schema 14 with the existing pre-migration backup path.
+
+## Unreleased — F.05 Human Gateway
+
+- Added export packages for simulated concept and site production, using the saved briefing and a built-in production skill.
+- Added versioned local artifact import and review. Site preparation requires an approved concept and explicit simulated sale confirmation.
+- Added a production section in the lead inspector and pending items in Hoje.
+- Added SQLite schema 13, preserving bounded artifacts through the existing database backup path.
+
+## Unreleased — F.04 simulated conversations
+
+- Added persistent per-lead simulated conversations and additive SQLite schema 12.
+- Added deterministic Portuguese intent classification and catalog-based drafts. Refusal and opt-out terminate the simulation, and proposals and follow-ups require recorded interest.
+- Added a conversation panel in the lead inspector. The simulation runs locally and keeps its own history.
+
 ## Unreleased — F.01–F.03 Autopilot preview
 
 - Added schema 11 and commercial assessment snapshots with distinct unknown/absent/confirmed signals, operator evidence and versioned scoring; preserved the research score and lifecycle.

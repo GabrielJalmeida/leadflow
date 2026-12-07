@@ -117,6 +117,11 @@ export type LeadCard = {
   archive?: { token: string; previous_status: LifecycleStatus } | null
   location: { city?: string; state?: string; country?: string }
   contact: { phone?: string | null; email?: string | null; socials?: string[] }
+  contact_channels?: {
+    instagram_url: string | null
+    whatsapp_number: string | null
+    whatsapp_source: 'explicit' | 'mobile_candidate' | 'phone_candidate' | null
+  }
   website: {
     url?: string | null
     status?: string
@@ -310,3 +315,115 @@ export type ProspectingItem = {
 }
 export type ProspectingView = { run_id: number; version: string; items: ProspectingItem[]; counts: { leads: number; assessed: number; eligible: number; high: number; investigate: number; low: number; drafts_succeeded: number } }
 export type DraftBatch = { created: number; existing: number; blocked: number; items: { lead_key: string; status: 'created' | 'existing' | 'blocked'; task_id?: string; reason?: string }[] }
+
+export type SimulatedConversationState = 'open' | 'interested' | 'review' | 'deferred' | 'declined' | 'opted_out'
+export type SimulatedConversationAction = { action: 'reply'; text: string } | { action: 'follow_up' | 'proposal' }
+export type SimulatedConversation = {
+  state: SimulatedConversationState
+  revision: number
+  has_older_entries: boolean
+  entries: {
+    id: number
+    action: SimulatedConversationAction['action']
+    incoming: string | null
+    intent: 'opt_out' | 'decline' | 'review' | 'later' | 'objection' | 'price' | 'interest' | null
+    draft: string | null
+    state: SimulatedConversationState
+    created_at: string
+  }[]
+}
+
+export type ProductionKind = 'concept' | 'site'
+export type ProductionState = 'waiting_human' | 'in_review' | 'revision_requested' | 'approved'
+export type ProductionSource = 'chatgpt' | 'local'
+export type ProductionSummary = {
+  id: string
+  lead_key: string
+  kind: ProductionKind
+  mode: ProductionMode
+  state: ProductionState
+  revision: number
+  parent_id: string | null
+  created_at: string
+  updated_at: string
+}
+export type ProductionJob = ProductionSummary & {
+  context: {
+    company: string; segment: string | null; city: string | null; state: string | null
+    objective: string; scope: string; brief_revision: number
+  }
+  artifacts: {
+    version: number; sha256: string; size: number; source: ProductionSource
+    created_at: string; decision: 'approve' | 'changes' | null; review_note: string; reviewed_at: string | null
+  }[]
+}
+export type LeadProduction = {
+  site_authorized: boolean
+  has_brief: boolean
+  conversation_state: SimulatedConversationState
+  items: ProductionJob[]
+}
+
+export type SiteSpecSettings = {
+  headline: string
+  intro: string
+  accent: string
+  section: 'about' | 'services' | 'portfolio'
+}
+export type SiteSpec = {
+  site_id: string
+  revision: number
+  editable: boolean
+  settings: SiteSpecSettings
+}
+export type SiteReport = {
+  title: string
+  language_declared: boolean
+  viewport_declared: boolean
+  h1_count: number
+  images_without_alt: number
+  inactive_links: number
+  missing_local_paths: string[]
+  limited_assets: boolean
+}
+
+export type ProductionMode = 'simulation' | 'real'
+export type OperationChannel = 'email' | 'instagram' | 'whatsapp' | 'other'
+export type WebsiteReview = 'unknown' | 'exists' | 'none_verified'
+export type OperationState = 'approved' | 'contacted' | 'interested' | 'opted_out' | 'declined'
+export type OperationPayment = 'none' | 'awaiting_payment' | 'paid'
+type CommercialProposal = { offer_title: string; proposal_text: string; price: string; delivery_time: string }
+export type OperationAction =
+  | { action: 'approve'; channel: OperationChannel; website_review: WebsiteReview; website_reference: string; whatsapp_authorized: boolean }
+  | { action: 'sent'; sent_verified: true }
+  | { action: 'reply'; text: string }
+  | { action: 'interest' | 'outgoing' | 'stop' | 'maintenance'; note: string }
+  | { action: 'accept'; proposal_revision: number; amount_minor: number; reference: string }
+  | { action: 'payment'; amount_minor: number; reference: string; bank_verified: true }
+  | { action: 'publish'; artifact_version: number; url: string; hosting_reference: string; published_verified: true }
+  | { action: 'rollback'; deployment_id: number; rollback_verified: true }
+
+export type CommercialOperation = {
+  can_approve: boolean
+  order: {
+    revision: number; channel: OperationChannel; website_review: WebsiteReview; website_reference: string
+    contact_state: OperationState; payment_state: OperationPayment; proposal_revision: number | null
+    accepted_proposal: (CommercialProposal & { amount_minor: number }) | null
+  } | null
+  proposal: (CommercialProposal & { revision: number }) | null
+  events: { id: number; kind: OperationAction['action']; created_at: string;
+    data: { text?: string; draft?: string; intent?: string; note?: string; reference?: string } }[]
+  deployments: { id: number; artifact_version: number; url: string; hosting_reference: string; kind: 'publish' | 'rollback'; created_at: string }[]
+  site: { state: ProductionState; version: number | null } | null
+}
+export type CommercialPending = {
+  lead_key: string; contact_state: OperationState; payment_state: OperationPayment; whatsapp_notice?: string | null
+}
+export type WhatsAppPreferences = {
+  configured: boolean; enabled: boolean; offer: string; template_name: string; template_language: string; has_flyer: boolean
+}
+export type WhatsAppThread = {
+  configured: boolean; enabled: boolean; bound: boolean; paused: boolean; notice: string | null;
+  flyer_status: 'queued' | 'sending' | 'sent' | 'failed' | 'uncertain' | 'cancelled' | null
+}
+export type CommercialApproach = { channel: OperationChannel; message: string; url: string | null }

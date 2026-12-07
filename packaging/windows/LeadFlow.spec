@@ -9,7 +9,11 @@ analysis = Analysis(
     [str(Path(SPECPATH) / "entry.py")],
     pathex=[str(root)],
     binaries=[],
-    datas=[(str(frontend), "frontend/dist"), (str(root / "leadflow_agent" / "autopilot" / "SKILL.md"), "leadflow_agent/autopilot")],
+    datas=[
+        (str(frontend), "frontend/dist"),
+        (str(root / "leadflow_agent" / "autopilot" / "SKILL.md"), "leadflow_agent/autopilot"),
+        (str(root / "leadflow_agent" / "autopilot" / "PRODUCTION_SKILL.md"), "leadflow_agent/autopilot"),
+    ],
     hiddenimports=[
         "uvicorn.lifespan.on", "uvicorn.loops.auto", "uvicorn.loops.asyncio",
         "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl",

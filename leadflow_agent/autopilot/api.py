@@ -1,12 +1,20 @@
-"""Local draft-only API; no communication or publication endpoints."""
+"""Local Autopilot API for drafts and operator-confirmed records."""
 from contextlib import contextmanager
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
 from ..config import Settings
 from ..local_installation import InstallationError
+from .conversation import ConversationStore
+from .operations import OperationsStore
+from .whatsapp import WhatsAppConfig, WhatsAppStore
+from .production import ProductionStore
+from .production_files import InvalidArtifact, LIMITS
+from .site_spec import SiteSpecStore, render_draft
+from .site_preview import PREVIEW_CSP, inspect_archive, inspect_html
 from .store import TaskConflict, TaskMissing, TaskStore
 from .prospecting import ProspectingStore
 from .diagnostic import simulation_check
@@ -17,7 +25,12 @@ def guard(request: Request):
     # Existing origin middleware accepts loopback Vite; still reject cross-site requests and non-JSON mutations.
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403, "Origem não permitida.")
-    if request.method in {"POST", "PUT"} and request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+    upload = (request.method == "PUT" and request.url.path.startswith("/api/v1/autopilot/production/requests/")
+              and request.url.path.endswith("/artifact"))
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if upload and content_type != "application/octet-stream":
+        raise HTTPException(415, "Envie o arquivo bruto.")
+    if request.method in {"POST", "PUT"} and not upload and content_type != "application/json":
         raise HTTPException(415, "Envie JSON.")
 
 
@@ -158,3 +171,282 @@ def check_simulation():
         return simulation_check()
     except (InstallationError, sqlite3.Error, OSError):
         raise HTTPException(503, "Não foi possível executar o diagnóstico local.") from None
+
+
+class SimulatedAction(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    request_id: str = Field(min_length=1, max_length=100)
+    revision: int = Field(ge=0)
+
+
+class SimulatedReply(SimulatedAction):
+    action: Literal["reply"]
+    text: str = Field(min_length=1, max_length=1000)
+
+
+class SimulatedDraft(SimulatedAction):
+    action: Literal["follow_up", "proposal"]
+
+
+@router.get("/conversations/{lead_key}")
+def get_simulated_conversation(lead_key: str):
+    with access() as store:
+        return ConversationStore(store).view(lead_key)
+
+
+@router.post("/conversations/{lead_key}")
+def record_simulated_conversation(
+    lead_key: str, body: Annotated[SimulatedReply | SimulatedDraft, Field(discriminator="action")],
+):
+    with access() as store:
+        return ConversationStore(store).record(
+            lead_key, body.request_id, body.revision, body.action, body.text if isinstance(body, SimulatedReply) else None,
+        )
+
+
+class OperationAction(Revision):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class OperationApprove(OperationAction):
+    action: Literal["approve"]
+    channel: Literal["email", "instagram", "whatsapp", "other"]
+    website_review: Literal["unknown", "exists", "none_verified"] = "unknown"
+    website_reference: str = Field(default="", max_length=1000)
+    permission_reference: str = Field(default="", max_length=1000)
+    whatsapp_authorized: bool = Field(default=False, strict=True)
+
+
+class OperationSent(OperationAction):
+    action: Literal["sent"]
+    sent_verified: Literal[True]
+
+
+class OperationReply(OperationAction):
+    action: Literal["reply"]
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class OperationConversationNote(OperationAction):
+    action: Literal["interest", "outgoing", "stop"]
+    note: str = Field(min_length=1, max_length=2000)
+
+
+class OperationAccept(OperationAction):
+    action: Literal["accept"]
+    proposal_revision: int = Field(ge=1)
+    amount_minor: int = Field(gt=0, le=100000000)
+    reference: str = Field(min_length=1, max_length=500)
+
+
+class OperationPayment(OperationAction):
+    action: Literal["payment"]
+    amount_minor: int = Field(gt=0, le=100000000)
+    reference: str = Field(min_length=1, max_length=500)
+    bank_verified: Literal[True]
+
+
+class OperationPublish(OperationAction):
+    action: Literal["publish"]
+    artifact_version: int = Field(ge=1)
+    url: AnyHttpUrl
+    hosting_reference: str = Field(min_length=1, max_length=500)
+    published_verified: Literal[True]
+
+    @field_validator("url")
+    @classmethod
+    def check_public_site(cls, url):
+        if url.scheme != "https" or any((url.username, url.password, url.query, url.fragment)):
+            raise ValueError("Informe a URL pública HTTPS sem credenciais, parâmetros ou fragmento.")
+        return url
+
+
+class OperationRollback(OperationAction):
+    action: Literal["rollback"]
+    deployment_id: int = Field(ge=1)
+    rollback_verified: Literal[True]
+
+
+class OperationMaintenance(OperationAction):
+    action: Literal["maintenance"]
+    note: str = Field(min_length=1, max_length=2000)
+
+
+OperationBody = Annotated[
+    OperationApprove | OperationSent | OperationReply | OperationConversationNote | OperationAccept |
+    OperationPayment | OperationPublish | OperationRollback | OperationMaintenance,
+    Field(discriminator="action"),
+]
+
+
+@router.get("/ops/pending")
+def pending_operations():
+    with access() as store:
+        return {"items": OperationsStore(store).pending()}
+
+
+@router.get("/ops/leads/{lead_key}")
+def read_operation(lead_key: str):
+    with access() as store:
+        return OperationsStore(store).view(lead_key)
+
+
+@router.get("/ops/leads/{lead_key}/approach")
+def prepare_first_contact(lead_key: str):
+    with access() as store:
+        return OperationsStore(store).approach(lead_key)
+
+
+@router.post("/ops/leads/{lead_key}/start-whatsapp")
+def start_whatsapp(lead_key: str):
+    with access() as store:
+        config = WhatsAppConfig.load()
+        bind = (lambda lead: WhatsAppStore(store, config).bind(lead, "web")) if config.configured else None
+        return OperationsStore(store).start_whatsapp(lead_key, on_start=bind)
+
+
+@router.post("/ops/leads/{lead_key}")
+def record_operation(lead_key: str, body: OperationBody):
+    with access() as store:
+        operation = OperationsStore(store).run(
+            lead_key, body.revision, body.action, body.model_dump(mode="json", exclude={"action", "revision"}),
+        )
+        return {"operation": operation, "lead": store.leads.get_lead(lead_key)}
+
+
+class ProductionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["concept", "site"]
+    mode: Literal["simulation", "real"] = "simulation"
+    confirm_simulated_sale: bool = False
+    sales_preview: bool = False
+
+
+class ProductionReview(Revision):
+    decision: Literal["approve", "changes"]
+    note: str = Field(default="", max_length=2000)
+
+
+@router.get("/production/pending")
+def pending_production():
+    with access() as store:
+        return {"items": ProductionStore(store).pending()}
+
+
+@router.get("/production/leads/{lead_key}")
+def list_production(lead_key: str, mode: Literal["simulation", "real"] = "simulation"):
+    with access() as store:
+        return ProductionStore(store).list_for_lead(lead_key, mode)
+
+
+@router.post("/production/leads/{lead_key}")
+def create_production(lead_key: str, body: ProductionCreate):
+    with access() as store:
+        return ProductionStore(store).create(lead_key, body.kind, body.confirm_simulated_sale, body.mode, body.sales_preview)
+
+
+def production_download(name, content):
+    return Response(content, media_type="application/octet-stream", headers={
+        "Content-Disposition": f'attachment; filename="{name}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    })
+
+
+@router.get("/production/requests/{job_id}/package")
+def export_production(job_id: str):
+    with access() as store:
+        return production_download(*ProductionStore(store).export(job_id))
+
+
+@router.get("/production/requests/{job_id}/artifacts/{version}")
+def download_production_artifact(job_id: str, version: int):
+    with access() as store:
+        return production_download(*ProductionStore(store).artifact(job_id, version))
+
+
+@router.put("/production/requests/{job_id}/artifact")
+async def import_production_artifact(
+    job_id: str, request: Request, revision: Annotated[int, Query(ge=0)], source: Literal["chatgpt", "local"],
+):
+    def get_size_limit():
+        with access() as store:
+            return LIMITS[ProductionStore(store).detail(job_id)["kind"]]
+
+    limit = await run_in_threadpool(get_size_limit)
+    content = bytearray()
+    async for chunk in request.stream():
+        if len(content) + len(chunk) > limit:
+            raise HTTPException(413, f"Arquivo acima de {limit // (1024 * 1024)} MiB.")
+        content.extend(chunk)
+
+    def persist():
+        with access() as store:
+            return ProductionStore(store).upload(job_id, revision, source, bytes(content))
+
+    try:
+        return await run_in_threadpool(persist)
+    except InvalidArtifact as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.post("/production/requests/{job_id}/review")
+def review_production(job_id: str, body: ProductionReview):
+    with access() as store:
+        return ProductionStore(store).review(job_id, body.revision, body.decision, body.note.strip())
+
+class SiteSpecUpdate(Revision):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    headline: str = Field(min_length=1, max_length=140)
+    intro: str = Field(default="", max_length=450)
+    accent: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    section: Literal["about", "services", "portfolio"]
+
+
+@router.get("/production/requests/{job_id}/site-spec")
+def site_spec(job_id: str):
+    with access() as store:
+        return SiteSpecStore(ProductionStore(store)).view(job_id)
+
+
+@router.put("/production/requests/{job_id}/site-spec")
+def save_site_spec(job_id: str, body: SiteSpecUpdate):
+    with access() as store:
+        return SiteSpecStore(ProductionStore(store)).save(
+            job_id, body.revision, body.model_dump(exclude={"revision"}),
+        )
+
+
+@router.get("/production/requests/{job_id}/site-draft")
+def export_site_draft(job_id: str):
+    with access() as store:
+        return production_download(*SiteSpecStore(ProductionStore(store)).export_draft(job_id))
+
+
+def site_preview_data(job_id, version):
+    with access() as store:
+        production = ProductionStore(store)
+        spec = SiteSpecStore(production).view(job_id)
+        if version is None:
+            return inspect_html(render_draft(spec))
+        _, content = production.artifact(job_id, version)
+    try:
+        return inspect_archive(content)
+    except InvalidArtifact as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("/production/requests/{job_id}/site-report")
+def report_site(job_id: str, version: Annotated[int | None, Query(ge=1)] = None):
+    return site_preview_data(job_id, version)[1]
+
+
+@router.get("/production/requests/{job_id}/site-preview")
+def preview_site(job_id: str, version: Annotated[int | None, Query(ge=1)] = None):
+    return Response(site_preview_data(job_id, version)[0], media_type="text/html", headers={
+        "Content-Security-Policy": PREVIEW_CSP + "; frame-ancestors 'self'",
+        "X-Frame-Options": "SAMEORIGIN",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+    })

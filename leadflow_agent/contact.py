@@ -67,7 +67,7 @@ def _explicit_whatsapp_number(socials: list[str]) -> str | None:
             digits = re.sub(r"\D", "", parsed.path)
             if 8 <= len(digits) <= 15:
                 return digits
-        if host in {"api.whatsapp.com", "www.whatsapp.com", "whatsapp.com"}:
+        if host in {"api.whatsapp.com", "web.whatsapp.com", "www.whatsapp.com", "whatsapp.com"}:
             query = parse_qs(parsed.query)
             candidate = (query.get("phone") or [""])[0]
             digits = re.sub(r"\D", "", candidate)
@@ -152,3 +152,23 @@ def build_whatsapp_url(number: str, message: str) -> str:
     if not digits:
         raise ValueError("Número de WhatsApp inválido.")
     return f"https://wa.me/{digits}?text={quote(message, safe='')}"
+
+
+DEFAULT_CONTACT_TEMPLATE = "Olá! Tudo bem? Vi o trabalho da {{name}} e achei muito interessante. Trabalho com desenvolvimento de sites e tive algumas ideias de como melhorar a presença digital de vocês. Posso te mostrar uma ideia sem compromisso?"
+
+
+def render_contact_template(lead: dict[str, Any], template: str) -> str:
+    opportunity = lead.get("opportunity") or {}
+    location = lead.get("location") or {}
+    name = str(lead.get("name") or "empresa")
+    place = "/".join(str(location[field]) for field in ("city", "state") if location.get(field))
+    fields = {
+        "name": name,
+        "segment": str(lead.get("segment") or "negócio local"),
+        "city": str(location.get("city") or ""),
+        "state": str(location.get("state") or ""),
+        "opportunity_type": str(opportunity.get("type") or ""),
+        "lead_context": " · ".join(filter(None, (name, place))),
+    }
+    message = re.sub(r"\{\{\s*([\w-]+)\s*\}\}", lambda match: fields.get(match[1], match[0]), template)
+    return message.strip() or build_contact_message(lead)

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from contextlib import asynccontextmanager
 import threading
 import time
@@ -21,8 +20,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .autopilot.api import router as autopilot_router
 from .autopilot.worker import AutomationWorker
+from .autopilot.whatsapp import WhatsAppWorker
+from .autopilot.whatsapp_api import router as whatsapp_router
 from .config import Settings
-from .contact import build_contact_message, build_whatsapp_url, resolve_contact_route
+from .contact import DEFAULT_CONTACT_TEMPLATE, build_whatsapp_url, render_contact_template, resolve_contact_route
 from .contracts import FRONTEND_CONTRACT_VERSION
 from .errors import classify_error
 from .local_installation import InstallationError
@@ -417,7 +418,7 @@ def _is_local_origin(origin: str) -> bool:
 
 
 DEFAULT_APP_SETTINGS: dict[str, object] = {
-    "contact_message_template": "Olá! Tudo bem? Vi o trabalho da {{name}} e achei muito interessante. Trabalho com desenvolvimento de sites e tive algumas ideias de como melhorar a presença digital de vocês. Posso te mostrar uma ideia sem compromisso?",
+    "contact_message_template": DEFAULT_CONTACT_TEMPLATE,
     "site_text_prompt_template": "Crie um conceito completo de website comercial para {{name}}, segmento {{segment}}, cidade {{city}}/{{state}}. Use apenas os fatos fornecidos. Defina posicionamento, sitemap, hero, proposta de valor, CTAs, seções, copy sugerida, direção visual e estratégia de conversão. Não invente fatos; marque hipóteses.\n\nDADOS DO LEAD:\n{{lead_context}}",
     "visual_prompt_template": "GERE IMAGENS CONCEPT PARA APRESENTAÇÃO COMERCIAL. Crie uma direção visual premium para {{name}}, segmento {{segment}}. Gere propostas de hero, mockup de homepage e cenas para apresentação. Use os dados abaixo apenas como contexto e não invente fatos da empresa.\n\nDADOS DO LEAD:\n{{lead_context}}",
     "prototype_prompt_template": "CONSTRUA UM PROTÓTIPO FUNCIONAL DE WEBSITE responsivo para {{name}}, segmento {{segment}}. Gere uma interface real e navegável, com homepage, hero, serviços, prova social, galeria e contato. Use placeholders quando faltar informação e não invente fatos. O resultado deve ser uma base de demonstração para proposta comercial.\n\nDADOS DO LEAD:\n{{lead_context}}",
@@ -429,13 +430,16 @@ DEFAULT_APP_SETTINGS: dict[str, object] = {
 def create_app(*, manager: SearchRunManager | None = None, automation_worker: AutomationWorker | None = None) -> FastAPI:
     manager = manager or SearchRunManager()
     automation_worker = automation_worker or AutomationWorker()
+    whatsapp_worker = WhatsAppWorker()
 
     @asynccontextmanager
     async def lifespan(app):
         automation_worker.start(lambda: not getattr(app.state, "database_error", None))
+        whatsapp_worker.start(lambda: not getattr(app.state, "database_error", None))
         try:
             yield
         finally:
+            whatsapp_worker.shutdown()
             automation_worker.shutdown()
             manager.shutdown()
     app = FastAPI(
@@ -448,6 +452,7 @@ def create_app(*, manager: SearchRunManager | None = None, automation_worker: Au
     app.state.run_manager = manager
     app.include_router(setup_router)
     app.include_router(autopilot_router)
+    app.include_router(whatsapp_router)
 
     @app.exception_handler(InstallationError)
     async def installation_error(request: Request, exc: InstallationError) -> Response:
@@ -556,20 +561,7 @@ def create_app(*, manager: SearchRunManager | None = None, automation_worker: Au
                 template = str(store.get_app_settings(DEFAULT_APP_SETTINGS).get("contact_message_template") or "")
             finally:
                 store.close()
-            opportunity = payload.lead.get("opportunity") or {}
-            location = payload.lead.get("location") or {}
-            name = str(payload.lead.get("name") or "empresa")
-            place = "/".join(str(location[field]) for field in ("city", "state") if location.get(field))
-            fields = {
-                "name": name,
-                "segment": str(payload.lead.get("segment") or "negócio local"),
-                "city": str(location.get("city") or ""),
-                "state": str(location.get("state") or ""),
-                "opportunity_type": str(opportunity.get("type") or ""),
-                "lead_context": " · ".join(filter(None, (name, place))),
-            }
-            message = re.sub(r"\{\{\s*([\w-]+)\s*\}\}", lambda match: fields.get(match[1], match[0]), template)
-            message = message.strip() or build_contact_message(payload.lead)
+            message = render_contact_template(payload.lead, template)
         whatsapp_url = None
         if route.whatsapp_number:
             whatsapp_url = build_whatsapp_url(route.whatsapp_number, message)

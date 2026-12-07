@@ -15,7 +15,7 @@
 
 **Current version:** `v0.2.0-alpha.1` (`0.2.0a1` package version)
 
-**Current focus:** desktop alpha and evidence-based, draft-only commercial prospecting
+**Current focus:** desktop alpha for evidence-based prospecting and operator-assisted sales and delivery
 
 </div>
 
@@ -127,7 +127,7 @@ Traditional lead scrapers often optimize for quantity. LeadFlow is being built a
 
 ## Project status
 
-LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. Research, qualification and the sales workspace are implemented. The assisted commercial automation preview now includes F.01–F.03. The project owner confirmed that the updated source compiles and runs on Windows and that the isolated Autopilot simulation succeeds. Live Gemini integration and end-to-end customer conversations remain unvalidated.
+LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. Research, qualification and the sales workspace are implemented. The development source includes F.01–F.08. It supports simulated conversations, a local site workbench and an assisted workflow for reviewed leads, sales and delivery. The project owner confirmed compilation, launch and isolated Autopilot simulation on Windows at an earlier milestone. The F.07 build and assisted workflow have been verified on Linux. The project owner confirmed the latest portable Windows executable is functional. Live WhatsApp operation with customers still requires account and webhook setup.
 
 The validation work exists to answer two separate questions:
 
@@ -192,9 +192,9 @@ A request for 10 leads is treated as a real fulfillment target, but the applicat
 3. Review the saved draft, task events and invocation usage; copy it manually when appropriate. Recent tasks also appear in **Hoje**.
 4. Real Gemini access is separately opt-in. The configured BYOK model is pinned to each task, and a persistent daily reservation limit applies only to Autopilot. Null usage/cost means unknown, not zero; a provider key may incur charges according to its plan.
 
-The model selects a bounded angle/style from non-identifying categorical facts; Python validates the choice and renders from the versioned BRL catalog (R$ 99 creation / R$ 49 monthly). There is no automated sending, payment, publication or modification of the commercial lead lifecycle. The worker runs only while the local API is running.
+The model selects a bounded angle/style from non-identifying categorical facts; Python validates the choice and renders from the versioned BRL catalog (R$ 99 creation / R$ 49 monthly). The draft worker saves drafts locally and runs only while the local API is running. Lifecycle updates during assisted operation depend on the operator’s manual confirmations.
 
-Schema 11 is an additive migration from earlier databases, including schema 10. Existing LeadFlow databases are backed up before migration; restoring the pre-migration backup is required when returning to an older executable that does not understand schema 11. Keep the newer database separately.
+Schema 15 adds assisted orders and delivery records and separates real production from simulation. Existing production jobs migrate as simulations. LeadFlow backs up existing databases before migration. To return to an older executable, restore its pre-migration backup and retain a separate copy of the newer database.
 
 ---
 
@@ -203,6 +203,55 @@ Schema 11 is an additive migration from earlier databases, including schema 10. 
 Open **Autopilot** in the navigation (or **Abrir no Autopilot** on completed research). Choose a saved run, inspect the separate commercial score and its evidence coverage, and save the evaluation. Unknown signals earn no points; the existing lead score remains unchanged. Manual observations require a source reference and are attributed to the operator. No new search or AI quota is consumed.
 
 Use **Testar simulação** to exercise the real task/worker/persistence path in an isolated temporary database, with synthetic data and no network. For real saved leads, review identity and commercial eligibility, select up to twenty eligible leads with current saved assessments, then create simulation drafts and resume the worker. No contact is sent, no stage is changed, and real Gemini is not used by the batch action.
+
+### Simulated conversations (F.04)
+
+In a saved lead, open **Autopilot · Conversa simulada** and enter a sample reply. LeadFlow keeps a local history and classifies explicit Portuguese replies, including questions about price, interest, objections, postponement, refusal and opt-outs. Ambiguous messages and terms outside the catalog go to review.
+
+Follow-up and preliminary proposal drafts require registered interest. The simulator uses the catalog prices and leaves scope and delivery terms for confirmation. A refusal or opt-out closes the simulation. The conversation stays separate from real lead history and requires neither a provider key nor the draft worker.
+
+### Human Gateway (F.05)
+
+1. Register interest in the simulated conversation and save an objective and scope in **Briefing e prévia**.
+2. In **Produção**, prepare a concept package. Extract it and take its prompt, brief and skill to your production tool. Import the resulting PNG, then approve it or request adjustments.
+3. After approving the concept, confirm a simulated sale and prepare the website package. This package includes the approved concept. Import a static site ZIP with `index.html` at the root.
+4. Use **Hoje → Produção assistida · Pendências** to reopen unfinished work. Each submission and its review are kept by version.
+
+The flow uses the existing lead and briefing. It stores bounded PNGs and ZIPs in the backed-up local database. Downloads are attachments for manual review. The production tool is opened manually. The workbench below provides a local check of the `index.html` submitted for review.
+
+### Site workbench (F.06)
+
+In the **Site estático** card, open **Abrir especificação do site** to save the headline, introduction, main section and accent color. The SiteSpec references the saved brief and approved concept and accompanies the production package. You can also download a reusable, static draft generated from the specification.
+
+Use **Revisar site vN** after importing a ZIP. The desktop and mobile previews render a static projection of its root `index.html`, including supported local styles and images. The report checks title, language, viewport, H1, image alt attributes and missing local files. Scripts, forms and external links are inactive in the preview. Review any interaction or behavior separately before a future release.
+
+### Assisted commercial operation (F.07)
+
+1. Start from **Hoje → Revisar leads → Revisar**. The centered review window includes a Google search for the company. Select **Não encontrei site · Avançar** to continue or **Tem site · Ignorar** to exclude an existing website from this prospecting flow.
+2. Select **Iniciar no WhatsApp**. A new WhatsApp Web tab opens with the contact and the message from Settings. Press Enter in WhatsApp to send. LeadFlow records the preparation of the first contact and uses no send confirmation in the WhatsApp workflow.
+3. Resume the lead in **Hoje → Conversas com clientes**. With WhatsApp Business connected, the LeadFlow records incoming replies automatically and handles clear price, interest and objection messages. When the integration is offline, paste customer replies. Interest enables the choice between a concept PNG and a prototype ZIP, with a starter brief based on the lead. ZIP previews run locally and external prototype publication remains manual.
+4. Use the red, yellow and green indicators in **Hoje** for creative work, payment and other activity. Confirm payment against your bank statement. The delivery record tracks the approved site version, public URL and hosting project when you publish it.
+
+### WhatsApp Business connection and promotional image
+
+The desktop remains local. The following environment variables configure the official WhatsApp Cloud API. Set them in the shell that starts LeadFlow. Use your own values from Meta and keep the credentials private.
+
+| Environment variable | Value |
+|---|---|
+| `LEADFLOW_WA_PHONE_ID` | Meta phone number ID, which differs from the WhatsApp number |
+| `LEADFLOW_WA_API_VERSION` | Active Graph API version configured in the Meta app, in `vN.0` format |
+| `LEADFLOW_WA_TOKEN` | Cloud API access token with WhatsApp messaging permission for that number |
+| `LEADFLOW_WA_APP_SECRET` | Meta app secret used to verify callbacks |
+| `LEADFLOW_WA_VERIFY_TOKEN` | Private verification string you choose for the webhook subscription |
+
+For a manual first contact and automatic follow-up on the same number, use an eligible WhatsApp Business account integrated in coexistence mode and verify the account in the Meta dashboard. Keep LeadFlow running. Expose only the exact **GET/POST `/webhooks/whatsapp`** route via a public TLS reverse proxy or tunnel that forwards to the local LeadFlow port. Set the upstream Host to `127.0.0.1`, keep the raw request body and signature header intact, and exclude the route's query strings from access logs. Keep the rest of the desktop API and frontend private. Subscribe the callback to the WhatsApp Business Account's `messages` field and use the same verification string in LeadFlow and Meta.
+
+- In **Configurações → Mensagem padrão → Panfleto e atendimento no WhatsApp**, upload a PNG or JPEG up to 5 MiB. This saves the image locally. Use **Copiar panfleto** in the lead dialog and paste it into WhatsApp Web when using the manual chat.
+- For text and image in one first message, configure the name and language of a Meta-approved promotional template with an image header and a fixed body with no variables. Select **Enviar texto e panfleto** once per authorized lead. In this mode, the Meta template supplies the text and LeadFlow uploads the saved panfleto. **Iniciar no WhatsApp** uses the local greeting text as before. The two options are alternative first-contact paths.
+- Enter the exact approved offer in Settings and enable automatic replies. LeadFlow begins responding when the Meta webhook receives a reply from a lead linked to this number. For previously opened chats, use **Vincular conversa ao agente**. The service records incoming message IDs locally, does not repeat an uncertain dispatch and uses a conservative limit below the customer-service window.
+- The first version uses bounded text rules in Portuguese. It replies to clear price, interest and simple objections, and shows the conversation and pending actions in **Hoje**. It escalates ambiguous issues, payment and requests for human assistance, and stops after a refusal or opt-out. Use **Assumir conversa** to pause the agent for a lead. Recording bank payment, sending production files and publishing a prototype remain operator-managed.
+
+Meta references are available in the [WhatsApp Business documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/), the [business messaging policy](https://whatsappbusiness.com/policy/) and [webhook verification documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started).
 
 ---
 
@@ -767,7 +816,7 @@ The [Windows build workflow](.github/workflows/windows-release.yml) packages the
 |---|---|
 | **A–D · Delivered** | Lead research and qualification, sales workspace, onboarding, credential protection and portable Windows packaging. |
 | **E · Skipped** | Formal commercial pilot. |
-| **F · In progress** | F.00 reviewed; F.01 and initial F.02 implemented; F.03 connects saved research to evidence qualification and controlled simulation drafts. Next: F.04 simulated reply classification and catalog-based response drafts. Live Gemini validation, authorized messaging, Human Gateway, production, billing and publication remain pending. |
+| **F · In progress** | F.00 reviewed; F.01 and initial F.02 implemented; F.03 connects saved research to evidence qualification and controlled simulation drafts. F.04 adds persistent simulated conversations. F.05 adds manual concept and site packages, versioned returns and review. F.06 adds versioned site specifications, static drafts and isolated local previews. F.07 connects reviewed contacts, manual Pix and recorded hosting, delivery and maintenance. F.08 adds an official WhatsApp Cloud API connector for linked conversations and approved promotional images. Live WhatsApp setup, field metrics, live Gemini validation, payment integrations and automatic deployment remain future work. |
 | **G · Future** | Operational scaling and possible SaaS expansion. |
 
 ---

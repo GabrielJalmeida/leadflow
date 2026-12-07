@@ -5,15 +5,16 @@ import sqlite3
 from pathlib import Path
 from uuid import uuid4
 
-from .autopilot.schema import AUTOMATION_SCHEMA
+from .autopilot.schema import AUTOMATION_SCHEMA, restore_production_upgrade, stage_production_upgrade
 from .local_installation import create_backup, installation_paths, InstallationError
+from .contact import resolve_contact_route
 from .contracts import lead_evidence_contract
 from .dedupe import LeadIdentityIndex
 from .models import Lead, ResearchReport, lead_from_dict, utc_now_iso
 from .scoring import score_lead
 
 
-DB_SCHEMA_VERSION = 11
+DB_SCHEMA_VERSION = 16
 
 ARCHIVED_STAGES = {"ignored", "hidden"}
 LEAD_STAGES = {
@@ -175,9 +176,11 @@ class LeadStore:
                         tables = {row[0] for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                         if {"leads", "research_runs"}.issubset(tables):
                             create_backup(installation_paths(), self.path.resolve(), prefix="leadflow-pre-migracao")
+                        staged = stage_production_upgrade(self.conn)
                         for statement in (SCHEMA + AUTOMATION_SCHEMA).split(";"):
                             if statement.strip() and not statement.strip().startswith("PRAGMA journal_mode"):
                                 self.conn.execute(statement)
+                        restore_production_upgrade(self.conn, staged)
                         self._migrate_existing_database()
         except BaseException:
             self.conn.close()
@@ -414,6 +417,9 @@ class LeadStore:
         website = payload.get("website_audit") or {}
         browser = payload.get("browser_audit") or {}
         visual = payload.get("visual_audit") or {}
+        location = {"city": payload.get("city", ""), "state": payload.get("state", ""), "country": payload.get("country", "")}
+        contact = {"phone": payload.get("phone"), "email": payload.get("email"), "socials": list(payload.get("socials") or [])}
+        route = resolve_contact_route({"location": location, "contact": contact})
         return {
             "lead_key": lead_key_value,
             "archive": json.loads(archive) if archive and lifecycle_status in ARCHIVED_STAGES else None,
@@ -421,8 +427,13 @@ class LeadStore:
             "name": payload.get("name", ""),
             "segment": payload.get("segment"),
             "evidence": lead_evidence_contract(payload.get("evidence") or []),
-            "location": {"city": payload.get("city", ""), "state": payload.get("state", ""), "country": payload.get("country", "")},
-            "contact": {"phone": payload.get("phone"), "email": payload.get("email"), "socials": list(payload.get("socials") or [])},
+            "location": location,
+            "contact": contact,
+            "contact_channels": {
+                "instagram_url": route.instagram_url,
+                "whatsapp_number": route.whatsapp_number,
+                "whatsapp_source": route.whatsapp_source,
+            },
             "website": {
                 "url": payload.get("website"),
                 "status": payload.get("website_status", "unknown"),
