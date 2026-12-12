@@ -33,6 +33,7 @@ export function WhatsAppThreadControls({ leadKey }: { leadKey: string }) {
             : state.enabled ? 'Agente habilitado para responder neste lead' : 'Respostas automáticas desativadas em Configurações'}</p>
         {state.notice && <p role="status">{state.notice}</p>}
         {state.flyer_status && <p role="status">{flyerStatus[state.flyer_status]}</p>}
+        {state.enabled && state.bound && !state.paused && <p className="settings-help">Respostas automáticas ficam limitadas à oferta cadastrada e a mensagens reconhecidas. Pagamento, prazo, contrato, escopo e casos ambíguos aguardam você.</p>}
         <button className="button button--quiet" type="button" disabled={toggle.isPending}
           onClick={() => toggle.mutate(state.bound && !state.paused)}>
           {!state.bound ? 'Vincular conversa ao agente' : state.paused ? 'Retomar agente' : 'Assumir conversa'}

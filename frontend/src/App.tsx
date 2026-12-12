@@ -7,6 +7,7 @@ import { providerLabel, runStatusLabel } from './lib/ptBR'
 import { NavRail } from './components/NavRail'
 import type { View } from './components/NavRail'
 import { ProspectingPanel } from './components/ProspectingPanel'
+import { ConversionMetricsPanel } from './components/ConversionMetricsPanel'
 import { DailyWorklist, ReviewWorklist } from './components/CommercialWorklists'
 import type { InspectorSection } from './components/CommercialWorklists'
 import { stageLabel } from './lib/commercial'
@@ -24,7 +25,7 @@ import { useWorkspaceStore } from './store/useWorkspaceStore'
 const terminal = new Set(['completed', 'partial_budget', 'partial_results', 'cancelled', 'failed'])
 
 const viewLabels: Record<View, string> = {
-  autopilot: 'Autopilot', installation: 'Instalação e backup', today: 'Hoje', review: 'Revisão de leads', pipeline: 'Pipeline',
+  autopilot: 'Autopilot', metrics: 'Resultados', installation: 'Instalação e backup', today: 'Hoje', review: 'Revisão de leads', pipeline: 'Pipeline',
   discover: 'Descobrir', queue: 'Fila de contato', followups: 'Follow-ups', contacted: 'Contactados', ignored: 'Ignorados', accepted: 'Aceitos', hidden: 'Escondidos', settings: 'Configurações',
 }
 
@@ -67,7 +68,7 @@ function App() {
   const providers = useQuery({ queryKey: ['providers'], queryFn: api.providers, enabled: health.isSuccess })
   const followUps = useQuery({ queryKey: ['follow-ups'], queryFn: () => api.followUps(false), enabled: health.isSuccess && view === 'followups', refetchInterval: 30000 })
   const libraryStatus = view === 'ignored' ? 'ignored' : view === 'accepted' ? 'accepted' : view === 'hidden' ? 'hidden' : view === 'contacted' ? 'contacted' : 'all'
-  const library = useQuery({ queryKey: ['leads', libraryStatus], queryFn: () => api.listLeads(libraryStatus), enabled: health.isSuccess && view !== 'discover' && view !== 'queue' && view !== 'settings' && view !== 'installation' && view !== 'autopilot' })
+  const library = useQuery({ queryKey: ['leads', libraryStatus], queryFn: () => api.listLeads(libraryStatus), enabled: health.isSuccess && view !== 'discover' && view !== 'queue' && view !== 'settings' && view !== 'installation' && view !== 'autopilot' && view !== 'metrics' })
   const queue = useQuery({ queryKey: ['queue'], queryFn: api.getQueue, enabled: health.isSuccess && view === 'queue', refetchInterval: 5000 })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: api.settings, enabled: health.isSuccess && health.data.database_ready !== false, staleTime: 5 * 60 * 1000, retry: 1 })
   const settingsMutation = useMutation({ mutationFn: api.updateSettings, onSuccess: (response) => {
@@ -173,7 +174,7 @@ function App() {
     setOperatorIndex(0)
   }, [view])
 
-  const displayLeads = view === 'discover' ? (result?.leads ?? []) : view === 'queue' ? (queue.data?.items.map(item => item.lead) ?? []) : view === 'followups' ? (followUps.data?.items.map(item => item.lead) ?? []) : view === 'settings' ? [] : (library.data?.leads ?? [])
+  const displayLeads = view === 'discover' ? (result?.leads ?? []) : view === 'queue' ? (queue.data?.items.map(item => item.lead) ?? []) : view === 'followups' ? (followUps.data?.items.map(item => item.lead) ?? []) : view === 'settings' || view === 'metrics' ? [] : (library.data?.leads ?? [])
   const worklists = {
     leads: library.data?.leads ?? [],
     loading: !library.data && (library.isPending || health.isPending),
@@ -315,6 +316,7 @@ function App() {
               {view === 'installation' ? <InstallationPanel installation={installation.data} failed={installation.isError || health.isError}
                 onRefresh={refreshInstallation} onFinish={() => setView('discover')} />
                 : view === 'autopilot' ? <ProspectingPanel initialRun={prospectingRun} onRun={setProspectingRun} onSelect={openLead} onDiscover={() => setView('discover')} />
+                : view === 'metrics' ? <ConversionMetricsPanel />
                 : view === 'today' ? <DailyWorklist {...worklists} onReview={() => setView('review')} onDiscover={() => setView('discover')} />
                 : view === 'review' ? <ReviewWorklist {...worklists} />
                 : view === 'settings' ? <SettingsPanel health={health.data} value={settingsQuery.data?.settings} saving={settingsMutation.isPending} onSave={(value: LeadFlowSettings) => settingsMutation.mutate(value)} /> : view === 'pipeline' ? (

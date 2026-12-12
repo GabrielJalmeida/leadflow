@@ -2,9 +2,9 @@ import type {
   ContactPreparation, LibraryResponse, LifecycleStatus, QueueResponse, FollowUpResponse,
   LeadFlowSettings, InteractionResponse, Health, LeadCard, ProfileCatalog, ProviderCatalog,
   ResearchContract, RunSnapshot, SearchPayload, SegmentCatalog, ProposalDraft, SavedProposal, LeadReview, LeadBrief, SavedBrief, TemplateVersion,
-  InstallationProvider, InstallationPreferences, InstallationStatus, AutomationTask, AutomationPolicy, AutomationMode, ProspectingRun, ProspectingView, DraftBatch,
+  InstallationProvider, InstallationPreferences, InstallationStatus, DesktopReleaseCheck, SetupDiagnostics, AutomationTask, AutomationPolicy, AutomationMode, ProspectingRun, ProspectingView, DraftBatch,
   SimulatedConversation, SimulatedConversationAction, LeadProduction, ProductionJob, ProductionKind, ProductionSource, ProductionSummary, SiteSpec, SiteSpecSettings, SiteReport,
-  ProductionMode, CommercialApproach, CommercialOperation, CommercialPending, OperationAction, WhatsAppPreferences, WhatsAppThread,
+  ProductionMode, CommercialApproach, CommercialOperation, CommercialPending, OperationAction, WhatsAppPreferences, WhatsAppThread, ConversionMetrics,
 } from './types'
 
 const API_BASE = (import.meta.env.VITE_LEADFLOW_API || '/api/v1').replace(/\/+$/, '')
@@ -39,6 +39,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   autopilotDiagnostic: () => request<{ ok: boolean; state: string; mode: string; result: { message: string } | null; events: string[]; isolated: boolean; network_calls: number }>('/autopilot/prospecting/simulation-check', { method: 'POST', body: '{}' }),
   prospectingRuns: () => request<{ items: ProspectingRun[] }>('/autopilot/prospecting/runs'),
+  conversionMetrics: (days: number) => request<ConversionMetrics>(`/autopilot/metrics?days=${days}`),
   prospectingRun: (id: number) => request<ProspectingView>(`/autopilot/prospecting/runs/${id}`),
   evaluateProspecting: (id: number) => request<ProspectingView>(`/autopilot/prospecting/runs/${id}/evaluate`, { method: 'POST', body: '{}' }),
   observeProspecting: (leadKey: string, observation: { criterion: string; status: 'confirmed' | 'absent' | 'unknown'; reference: string }) => request(`/autopilot/prospecting/leads/${encodeURIComponent(leadKey)}/observations`, { method: 'POST', body: JSON.stringify(observation) }),
@@ -113,6 +114,8 @@ export const api = {
   saveInstallationPreferences: (preferences: InstallationPreferences) => request<{ saved: boolean }>('/setup/preferences', { method: 'PUT', body: JSON.stringify(preferences) }),
   finishInstallation: () => request<{ completed: boolean }>('/setup/complete', { method: 'POST', body: '{}' }),
   createBackup: () => request<{ name: string; path: string }>('/setup/backup', { method: 'POST', body: '{}' }),
+  checkDesktopUpdates: () => request<DesktopReleaseCheck>('/setup/check-updates', { method: 'POST', body: '{}' }),
+  setupDiagnostics: () => request<SetupDiagnostics>('/setup/diagnostics'),
   scheduleDataChange: (mode: 'move' | 'restore', path: string) => request<{ restart_required: boolean }>('/setup/data-change', { method: 'POST', body: JSON.stringify({ mode, path }) }),
   cancelDataChange: () => request<{ cancelled: boolean }>('/setup/data-change', { method: 'DELETE' }),
   segments: () => request<SegmentCatalog>('/catalog/segments'),

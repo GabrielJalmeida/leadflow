@@ -1,3 +1,13 @@
+## Unreleased — F.09 operational clarity and results
+
+- Added a local Results view for recorded discovery, reviews, first contacts, replies, interest, accepted proposals, payments and publications.
+- Labeled stage percentages as volume comparisons because the current event model does not track a conversion cohort.
+- Added a daily start-here block and clarified that first WhatsApp messages must be sent by the operator and explicitly confirmed in LeadFlow.
+- Clarified the bounded response policy and the operator handoff for ambiguous requests, pricing/scope changes, delivery, hosting, contracts and payment.
+- Added an informational GitHub release check with package, checksum and release-note links; the app never downloads or installs an update itself.
+- Added a copy-safe local support diagnostic with runtime, database and provider setup status plus recovery guidance.
+- Updated the README to describe current capabilities, operational limits, build steps and the remaining roadmap.
+
 ## Windows x64 refresh — F.04–F.08
 
 - Added guided lead review, contact-channel filters, direct WhatsApp Web launch and a local commercial history.

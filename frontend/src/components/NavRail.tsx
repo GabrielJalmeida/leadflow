@@ -4,7 +4,7 @@ import {
 } from '@fluentui/react-icons'
 import type { ReactNode } from 'react'
 
-export type View = 'autopilot' | 'installation' | 'today' | 'review' | 'discover' | 'pipeline' | 'queue' | 'followups' | 'contacted' | 'ignored' | 'accepted' | 'hidden' | 'settings'
+export type View = 'autopilot' | 'metrics' | 'installation' | 'today' | 'review' | 'discover' | 'pipeline' | 'queue' | 'followups' | 'contacted' | 'ignored' | 'accepted' | 'hidden' | 'settings'
 type Props = { view: View; onView: (view: View) => void }
 type Item = { id: View; label: string; icon: ReactNode }
 
@@ -16,6 +16,7 @@ const groups: { label: string; items: Item[] }[] = [
     { id: 'today', label: 'Hoje', icon: <CalendarClockRegular /> },
     { id: 'discover', label: 'Descobrir', icon: <CompassNorthwestRegular /> },
     { id: 'autopilot', label: 'Autopilot', icon: <SparkleRegular /> },
+    { id: 'metrics', label: 'Resultados', icon: <DataTrendingRegular /> },
     { id: 'review', label: 'Revisão de leads', icon: <ClipboardTaskList16Regular /> },
     { id: 'pipeline', label: 'Pipeline', icon: <DataTrendingRegular /> },
     { id: 'queue', label: 'Fila de contato', icon: <LineIcon path={<><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></>} /> },

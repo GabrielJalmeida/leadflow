@@ -155,8 +155,60 @@ function DataPanel({ installation, busy, run, backup, onBackup }: {
 }) {
   const [mode, setMode] = useState<'move' | 'restore'>('move')
   const [path, setPath] = useState('')
+  const [release, setRelease] = useState<Awaited<ReturnType<typeof api.checkDesktopUpdates>>>()
+  const [checkingRelease, setCheckingRelease] = useState(false)
+  const [releaseError, setReleaseError] = useState('')
+  const [diagnosticReport, setDiagnosticReport] = useState('')
+  const [diagnosticNotice, setDiagnosticNotice] = useState('')
+  const [diagnosing, setDiagnosing] = useState(false)
   const data = installation.data
+
+  async function createDiagnostic() {
+    setDiagnosing(true)
+    setDiagnosticNotice('')
+    try {
+      const report = JSON.stringify(await api.setupDiagnostics(), null, 2)
+      setDiagnosticReport(report)
+      try {
+        await navigator.clipboard.writeText(report)
+        setDiagnosticNotice('Relatório copiado. Ele não inclui dados dos leads, caminhos ou credenciais.')
+      } catch {
+        setDiagnosticNotice('Copie o conteúdo exibido abaixo. Ele não inclui dados dos leads, caminhos ou credenciais.')
+      }
+    } catch (error) {
+      setDiagnosticNotice(error instanceof Error ? error.message : 'Não foi possível gerar o relatório.')
+    } finally {
+      setDiagnosing(false)
+    }
+  }
+
   return <>
+    <section className="installation-section" aria-label="Versão e atualizações">
+      <h3>Versão e atualizações</h3>
+      <p>Versão instalada: <strong>{installation.version}</strong>. A consulta é manual e não baixa nem substitui o executável.</p>
+      <button type="button" className="button button--quiet" disabled={checkingRelease || busy} onClick={() => {
+        setCheckingRelease(true); setReleaseError('')
+        void api.checkDesktopUpdates().then(setRelease).catch(error => setReleaseError(error instanceof Error ? error.message : 'Não foi possível consultar as versões.')).finally(() => setCheckingRelease(false))
+      }}>{checkingRelease ? 'Consultando GitHub…' : 'Verificar versão publicada'}</button>
+      {releaseError && <p className="installation-feedback--error" role="alert">{releaseError}</p>}
+      {release?.status === 'no_release' && <p role="status">{release.message}</p>}
+      {release?.release && <div className="installation-feedback" role="status">
+        <strong>{release.status === 'update_available' ? `Atualização disponível: ${release.release.name}`
+          : release.status === 'current' ? `Você já está na versão ${release.release.version}`
+            : release.status === 'local_newer' ? 'A versão instalada é mais nova que o último pacote publicado'
+              : `Último pacote: ${release.release.name}`}</strong>
+        <p>Local {release.current_version} · publicado {release.release.version} · {release.release.published_at ? new Date(release.release.published_at).toLocaleDateString('pt-BR') : 'data não informada'}</p>
+        <div className="installation-release-links">
+          {release.release.package_url && <a className="button button--primary" href={release.release.package_url} target="_blank" rel="noreferrer">Baixar pacote Windows x64</a>}
+          {release.release.checksum_url && <a className="button button--quiet" href={release.release.checksum_url} target="_blank" rel="noreferrer">Baixar SHA-256</a>}
+          <a className="button button--quiet" href={release.release.url} target="_blank" rel="noreferrer">Notas do release</a>
+        </div>
+        {release.status === 'unavailable' && <p>A versão do pacote não pôde ser comparada automaticamente; confira as notas antes de atualizar.</p>}
+        {!release.release.checksum_url ? <p>Este release não publicou arquivo de checksum.</p>
+          : <p>Para conferir o ZIP no Windows, execute <code>certutil -hashfile caminho-do-arquivo.zip SHA256</code> e compare com o arquivo baixado.</p>}
+        <p>Faça um backup antes de atualizar. O banco não inclui as chaves protegidas no cofre do Windows.</p>
+      </div>}
+    </section>
     <section className="installation-section" aria-label="Banco e backup">
       <h3>Banco e backup</h3>
       {data.problem && <p className="installation-feedback--error" role="alert">{data.problem}</p>}
@@ -169,6 +221,23 @@ function DataPanel({ installation, busy, run, backup, onBackup }: {
       <button type="button" className="button button--primary" disabled={busy || !!data.problem || !data.metadata}
         onClick={() => void run(async () => onBackup((await api.createBackup()).path), 'Backup SQLite criado.')}>Criar backup agora</button>
       {backup && <p className="installation-path">{backup}</p>}
+      <div className="installation-diagnostic">
+        <h4>Diagnóstico para suporte</h4>
+        <p>Gera um resumo técnico local sem incluir nomes de leads, mensagens, caminhos de arquivos ou chaves.</p>
+        <button type="button" className="button button--quiet" disabled={diagnosing} onClick={() => void createDiagnostic()}>
+          {diagnosing ? 'Gerando diagnóstico…' : 'Gerar e copiar diagnóstico'}
+        </button>
+        {diagnosticNotice && <p role="status">{diagnosticNotice}</p>}
+        {diagnosticReport && <details><summary>Ver relatório para copiar manualmente</summary>
+          <textarea readOnly rows={10} value={diagnosticReport} aria-label="Relatório técnico de diagnóstico" />
+        </details>}
+      </div>
+      {(data.problem || installation.credential_error || !data.backups.length) && <div className="installation-feedback">
+        <strong>Próximo passo recomendado</strong>
+        {data.problem ? <p>O banco ativo apresentou um problema. Crie uma cópia se possível, selecione um backup válido abaixo e restaure em uma nova base.</p>
+          : installation.credential_error ? <p>O cofre do Windows precisa de recuperação. Preserve o arquivo antigo e recadastre as chaves antes de buscar leads.</p>
+            : <p>Ainda não existe backup local. Crie um antes de atualizar o executável ou mover os dados.</p>}
+      </div>}
       <details><summary>Pastas auxiliares</summary><dl className="installation-details">
         <div><dt>Cache</dt><dd>{data.cache}</dd></div><div><dt>Logs</dt><dd>{data.logs}</dd></div>
         <div><dt>Artefatos</dt><dd>{data.artifacts}</dd></div>

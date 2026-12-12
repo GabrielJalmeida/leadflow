@@ -17,6 +17,7 @@ from .site_spec import SiteSpecStore, render_draft
 from .site_preview import PREVIEW_CSP, inspect_archive, inspect_html
 from .store import TaskConflict, TaskMissing, TaskStore
 from .prospecting import ProspectingStore
+from .metrics import MetricsStore
 from .diagnostic import simulation_check
 import sqlite3
 
@@ -139,6 +140,12 @@ class DraftBatch(BaseModel):
 def list_research_runs():
     with access() as store:
         return {"items": ProspectingStore(store).runs()}
+
+
+@router.get("/metrics")
+def conversion_metrics(days: int = Query(default=30, ge=7, le=365)):
+    with access() as store:
+        return MetricsStore(store).snapshot(days)
 
 
 @router.get("/prospecting/runs/{run_id}")

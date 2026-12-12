@@ -509,6 +509,48 @@ input[type=checkbox]:disabled { cursor: not-allowed; }
 .installation-feedback { padding: 9px 12px; border: 1px solid #536684; border-radius: 8px; background: #26344b; margin: 0; overflow-wrap: anywhere; }
 .installation-feedback--error { color: #fecaca !important; }
 .installation-path { overflow-wrap: anywhere; }
+.installation-release-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.installation-release-links a { text-decoration: none; }
+.installation-diagnostic { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.installation-diagnostic h4 { margin: 0; font-size: 14px; }
+.installation-diagnostic textarea { width: 100%; min-width: 0; padding: 10px; color: var(--text); background: var(--lf-field); border: 1px solid #485368; border-radius: 8px; font: 12px/1.45 ui-monospace, monospace; }
+.whatsapp-policy { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: #191f2d; }
+.whatsapp-policy p { margin: 0; color: var(--text-2); }
+.whatsapp-policy ul { margin: 0; padding-left: 20px; color: var(--text-2); }
+.whatsapp-policy li + li { margin-top: 4px; }
+.conversion-metrics { display: grid; gap: 18px; padding: 20px; }
+.conversion-metrics__header { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
+.conversion-metrics__header > div { display: grid; gap: 7px; }
+.conversion-metrics__header h2 { margin: 0; }
+.conversion-metrics__header p:last-child { margin: 0; color: var(--text-2); }
+.conversion-metrics__header .field { min-width: 170px; }
+.conversion-metrics__message { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+.conversion-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.conversion-summary article { display: grid; gap: 7px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #191f2d; }
+.conversion-summary article > span, .conversion-summary small { color: var(--text-2); }
+.conversion-summary strong { font-size: 28px; font-variant-numeric: tabular-nums; }
+.conversion-metrics__body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr); gap: 14px; }
+.conversion-funnel, .conversion-replies { display: grid; align-content: start; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: #191f2d; }
+.conversion-stage { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(60px, 1.2fr) auto minmax(100px, auto); align-items: center; gap: 10px; font-size: 12px; }
+.conversion-stage__track { height: 8px; overflow: hidden; border-radius: 99px; background: #2a3242; }
+.conversion-stage__track i { display: block; height: 100%; border-radius: inherit; background: var(--accent, #8b8cf6); }
+.conversion-stage strong { min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+.conversion-stage small { color: var(--text-2); text-align: right; }
+.conversion-replies ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.conversion-replies li { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+.conversion-closing-notes { display: grid; gap: 7px; padding-top: 8px; border-top: 1px solid var(--border); }
+.conversion-closing-notes p, .conversion-metrics__note { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+@media (max-width: 850px) {
+  .conversion-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .conversion-metrics__body { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .conversion-metrics__header { align-items: stretch; flex-direction: column; }
+  .conversion-stage { grid-template-columns: 1fr auto; gap: 6px 10px; }
+  .conversion-stage__track { grid-column: 1; grid-row: 2; }
+  .conversion-stage strong { grid-column: 2; grid-row: 1; }
+  .conversion-stage small { grid-column: 2; grid-row: 2; }
+}
 
 /* Autopilot — commercial qualification */
 .prospect-intro { margin: 0; padding: 10px 16px; color: var(--text-2); overflow-wrap: anywhere; }

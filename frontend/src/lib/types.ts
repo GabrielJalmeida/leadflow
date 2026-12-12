@@ -18,7 +18,43 @@ export type InstallationPreferences = {
   llm_cap: number
 }
 
+export type ConversionMetrics = { days: number; since: string; stages: Array<{ key: string; label: string; count: number; volume_vs_previous_stage: number | null }>; reply_intents: Array<{ intent: string; label: string; count: number }>; closing_notes: string[]; recording_note: string }
+
+export type DesktopReleaseCheck = {
+  current_version: string
+  status: 'no_release' | 'update_available' | 'current' | 'local_newer' | 'unavailable'
+  message?: string
+  release: null | {
+    tag: string
+    version: string
+    name: string
+    published_at: string
+    url: string
+    package_name: string
+    package_url: string | null
+    checksum_name: string | null
+    checksum_url: string | null
+  }
+}
+
+export type SetupDiagnostics = {
+  version: string
+  platform: string
+  python: string
+  desktop_mode: boolean
+  database_ready: boolean
+  database_schema: number | null
+  saved_leads: number | null
+  backup_count: number
+  windows_credential_vault: boolean
+  credential_problem: boolean
+  providers_configured: Record<InstallationProvider, boolean>
+  recovery_steps: string[]
+  privacy_note: string
+}
+
 export type InstallationStatus = {
+  version: string
   completed: boolean
   first_run: boolean
   secure_storage: boolean

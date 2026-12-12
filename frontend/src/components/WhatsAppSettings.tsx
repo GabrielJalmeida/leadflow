@@ -46,6 +46,15 @@ function WhatsAppEditor({ settings }: { settings: WhatsAppPreferences }) {
     <fieldset className="operation-form" disabled={save.isPending}>
       <label className="operation-check"><input type="checkbox" checked={enabled} disabled={!settings.configured}
         onChange={event => setEnabled(event.target.checked)} /> Responder automaticamente às respostas dos leads vinculados</label>
+      <div className="whatsapp-policy" role="note">
+        <strong>Limites do atendimento automático</strong>
+        <p>O LeadFlow usa regras explícitas e o texto da oferta que você configurou; não é uma negociação livre por IA.</p>
+        <ul>
+          <li>Pode informar a oferta cadastrada, reconhecer interesse e encaminhar uma objeção para análise.</li>
+          <li>Preço diferente, escopo, prazo, hospedagem, pagamento, contrato e dúvidas fora das regras ficam para você responder.</li>
+          <li>Quando o cliente pede uma pessoa ou demonstra recusa, o atendimento automático para. A mensagem “ATENDENTE” também aciona o handoff.</li>
+        </ul>
+      </div>
       <label className="field"><span>Oferta que o agente pode informar</span>
         <textarea rows={3} maxLength={1500} value={offer} onChange={event => setOffer(event.target.value)}
           placeholder="Informe o preço, o que está incluído e as condições que você confirmou." />

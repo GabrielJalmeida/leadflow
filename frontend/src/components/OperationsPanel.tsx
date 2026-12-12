@@ -129,6 +129,13 @@ export function OperationsPanel({ leadKey, reviewed, autoOpen, openRequest, onOp
       {operation && order && <>
         <p>{operationStates[order.contact_state]} · {channelLabels[order.channel]}</p>
         {order.channel === 'whatsapp' && active && <WhatsAppThreadControls leadKey={leadKey} />}
+        {order.contact_state === 'approved' && order.channel === 'whatsapp' && <div className="operation-step">
+          <h3>Envie a primeira mensagem</h3>
+          <p>O WhatsApp abriu com o texto preparado. Envie a mensagem na conversa e confirme abaixo para registrar o início do contato.</p>
+          <OperationForm busy={busy} label="Confirmar que enviei" onSubmit={() => operate({ action: 'sent', sent_verified: true })}>
+            <label className="operation-check"><input type="checkbox" required /> Eu enviei a mensagem manualmente no WhatsApp</label>
+          </OperationForm>
+        </div>}
         {order.contact_state === 'approved' && order.channel !== 'whatsapp' && <>
           {!approach.data && <button className="button button--primary" type="button" disabled={approach.isPending}
             onClick={() => { setPendingCopy(''); approach.mutate() }}>

@@ -15,7 +15,7 @@
 
 **Current version:** `v0.2.0-alpha.1` (`0.2.0a1` package version)
 
-**Current focus:** desktop alpha for evidence-based prospecting and operator-assisted sales and delivery
+**Current focus:** desktop alpha for evidence-based prospecting, safer assisted sales and observable outcomes
 
 </div>
 
@@ -25,6 +25,7 @@
 
 - [What is LeadFlow?](#what-is-leadflow)
 - [Current product focus](#current-product-focus)
+- [Latest improvements](#latest-improvements)
 - [Project status](#project-status)
 - [Autopilot (development preview)](#autopilot-development-preview)
 - [Sales workflow](#sales-workflow)
@@ -100,9 +101,23 @@ The desktop alpha covers the daily prospecting workflow, from identifying busine
 | **Revisar and Pipeline** | Qualifies leads and tracks their sales stage, with reversible actions and interaction history. |
 | **Hoje and follow-ups** | Surfaces upcoming and overdue sales actions. |
 | **Proposals and prototypes** | Stores briefs, proposals and preview links. Opens the selected AI with a prepared prompt. |
-| **Autopilot (unreleased)** | Evaluates saved research with a separate evidence-based commercial score, exposes missing evidence, and prepares durable draft tasks in simulation; single-lead Gemini access is explicitly opt-in. |
+| **Autopilot** | Evaluates saved research with a separate evidence-based commercial score, exposes missing evidence, and prepares durable drafts; single-lead Gemini access is explicitly opt-in. |
+| **Results** | Summarizes locally recorded discovery, review, contact, reply, interest, payment and publication activity. |
+| **Installation and backup** | Shows the installed version, checks public Windows releases, provides manual download links and creates a copy-safe support diagnostic. |
 
 LeadFlow can prepare WhatsApp messages and queue contacts for review. The operator sends the message and records the outcome.
+
+## Latest improvements
+
+This update focuses on five operational improvements:
+
+1. **Clearer daily starting point:** Hoje directs the operator to review existing leads or search for new ones and puts current WhatsApp, payment and production work in one place.
+2. **Safer WhatsApp handoff:** the first message is sent by the operator and must be explicitly confirmed in LeadFlow. The configured agent handles only the bounded response cases in its rules. Unclear requests, changes to price or scope, delivery dates, hosting, contracts and payment decisions remain with the operator; a refusal or request for a person pauses the automated flow.
+3. **Results dashboard:** the new Resultados view summarizes events explicitly recorded in LeadFlow. Its percentages compare stage volumes in the same time window; they are directional volume comparisons, not conversion rates for a tracked cohort. Prepared messages are not counted as sent until confirmed.
+4. **Manual release check:** Instalação e backup can check public GitHub releases and open the Windows ZIP, checksum and release notes. It does not download, install or replace the running app.
+5. **Copy-safe diagnostics and support recovery:** the local diagnostic reports version, basic runtime/database status, configured-provider flags and recovery steps. It excludes lead names, message content, local paths and API keys.
+
+The conversion dashboard depends on the operator confirming real actions and recording outcomes. It describes recorded activity and should not be interpreted as proof that a customer received a message, paid, or published a site unless that event was confirmed in the app.
 
 ---
 
@@ -127,7 +142,7 @@ Traditional lead scrapers often optimize for quantity. LeadFlow is being built a
 
 ## Project status
 
-LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. Research, qualification and the sales workspace are implemented. The development source includes F.01–F.08. It supports simulated conversations, a local site workbench and an assisted workflow for reviewed leads, sales and delivery. The project owner confirmed compilation, launch and isolated Autopilot simulation on Windows at an earlier milestone. The F.07 build and assisted workflow have been verified on Linux. The project owner confirmed the latest portable Windows executable is functional. Live WhatsApp operation with customers still requires account and webhook setup.
+LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. The development source includes F.01–F.08 plus the current operational improvements described above. It supports assisted lead review, sales and delivery; persistent simulated conversations; the WhatsApp Cloud API connector; and a local site workbench. The project owner confirmed that the previous portable Windows executable is functional. This source update needs a fresh Windows package before it can be called a verified executable release. Live WhatsApp use still depends on the operator's Meta account, phone, webhook and business configuration.
 
 The validation work exists to answer two separate questions:
 
@@ -228,7 +243,7 @@ Use **Revisar site vN** after importing a ZIP. The desktop and mobile previews r
 ### Assisted commercial operation (F.07)
 
 1. Start from **Hoje → Revisar leads → Revisar**. The centered review window includes a Google search for the company. Select **Não encontrei site · Avançar** to continue or **Tem site · Ignorar** to exclude an existing website from this prospecting flow.
-2. Select **Iniciar no WhatsApp**. A new WhatsApp Web tab opens with the contact and the message from Settings. Press Enter in WhatsApp to send. LeadFlow records the preparation of the first contact and uses no send confirmation in the WhatsApp workflow.
+2. Select **Iniciar no WhatsApp**. A new WhatsApp tab opens with the contact and configured greeting. Review and send the message yourself, then return to LeadFlow and confirm that it was sent. The app does not count a prepared message as a sent contact.
 3. Resume the lead in **Hoje → Conversas com clientes**. With WhatsApp Business connected, the LeadFlow records incoming replies automatically and handles clear price, interest and objection messages. When the integration is offline, paste customer replies. Interest enables the choice between a concept PNG and a prototype ZIP, with a starter brief based on the lead. ZIP previews run locally and external prototype publication remains manual.
 4. Use the red, yellow and green indicators in **Hoje** for creative work, payment and other activity. Confirm payment against your bank statement. The delivery record tracks the approved site version, public URL and hosting project when you publish it.
 
@@ -249,7 +264,7 @@ For a manual first contact and automatic follow-up on the same number, use an el
 - In **Configurações → Mensagem padrão → Panfleto e atendimento no WhatsApp**, upload a PNG or JPEG up to 5 MiB. This saves the image locally. Use **Copiar panfleto** in the lead dialog and paste it into WhatsApp Web when using the manual chat.
 - For text and image in one first message, configure the name and language of a Meta-approved promotional template with an image header and a fixed body with no variables. Select **Enviar texto e panfleto** once per authorized lead. In this mode, the Meta template supplies the text and LeadFlow uploads the saved panfleto. **Iniciar no WhatsApp** uses the local greeting text as before. The two options are alternative first-contact paths.
 - Enter the exact approved offer in Settings and enable automatic replies. LeadFlow begins responding when the Meta webhook receives a reply from a lead linked to this number. For previously opened chats, use **Vincular conversa ao agente**. The service records incoming message IDs locally, does not repeat an uncertain dispatch and uses a conservative limit below the customer-service window.
-- The first version uses bounded text rules in Portuguese. It replies to clear price, interest and simple objections, and shows the conversation and pending actions in **Hoje**. It escalates ambiguous issues, payment and requests for human assistance, and stops after a refusal or opt-out. Use **Assumir conversa** to pause the agent for a lead. Recording bank payment, sending production files and publishing a prototype remain operator-managed.
+- The current response logic uses bounded Portuguese rules and the configured offer; it is not open-ended negotiation. It can handle clear price, interest and simple objections. Ambiguous requests, changes to price or scope, delivery dates, hosting, contracts, payment decisions and requests for human assistance are routed to the operator. A refusal or opt-out stops the automated flow. Use **Assumir conversa** to pause the agent for a lead. Confirm bank payments, send production files and publish websites yourself.
 
 Meta references are available in the [WhatsApp Business documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/), the [business messaging policy](https://whatsappbusiness.com/policy/) and [webhook verification documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started).
 
@@ -796,17 +811,15 @@ The application does **not** silently send outreach messages.
 
 ---
 
-## Testing
+## Validation and build
 
-From a development checkout with the API dependencies installed:
+The project includes a Windows packaging workflow. Build a fresh portable executable from the repository root on Windows with Python 3.12 x64 and Node.js 22 LTS:
 
 ```bash
-python -m unittest discover -s tests -q
-npm --prefix frontend run typecheck
-npm --prefix frontend run build
+scripts\build-windows.bat
 ```
 
-The [Windows build workflow](.github/workflows/windows-release.yml) packages the desktop app and checks that it starts. The project keeps reusable test code with the application and documents the commands here.
+The package and SHA-256 file are written to `dist\windows`. The GitHub Actions workflow can also package a release when manually triggered by a maintainer. Before replacing an existing installation, create a database backup in **Instalação e backup**. The in-app version check is informational and never installs an update automatically.
 
 ---
 
@@ -816,8 +829,8 @@ The [Windows build workflow](.github/workflows/windows-release.yml) packages the
 |---|---|
 | **A–D · Delivered** | Lead research and qualification, sales workspace, onboarding, credential protection and portable Windows packaging. |
 | **E · Skipped** | Formal commercial pilot. |
-| **F · In progress** | F.00 reviewed; F.01 and initial F.02 implemented; F.03 connects saved research to evidence qualification and controlled simulation drafts. F.04 adds persistent simulated conversations. F.05 adds manual concept and site packages, versioned returns and review. F.06 adds versioned site specifications, static drafts and isolated local previews. F.07 connects reviewed contacts, manual Pix and recorded hosting, delivery and maintenance. F.08 adds an official WhatsApp Cloud API connector for linked conversations and approved promotional images. Live WhatsApp setup, field metrics, live Gemini validation, payment integrations and automatic deployment remain future work. |
-| **G · Future** | Operational scaling and possible SaaS expansion. |
+| **F · In progress** | F.01–F.08 cover evidence-based prospecting through assisted WhatsApp and delivery. This update adds recorded-operation metrics and improves the first-contact confirmation, daily worklist, release information and support diagnostics. Meta production setup and real-world commercial operation still depend on the owner's account and configuration. |
+| **G · In progress** | The first operational support slice now includes a manual release check and local diagnostics. Secure multi-user hosting, authentication, billing, automated deployment and SaaS scaling remain future work. |
 
 ---
 

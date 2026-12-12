@@ -133,6 +133,13 @@ export function DailyWorklist({ leads, loading, error, onSelect, onRetry, onRevi
   const hasReviewableLeads = leads.some(lead => lead.lead_key && !closingStages.has(lead.lifecycle?.status ?? 'new') && (lead.review || reviewStages.has(lead.lifecycle?.status ?? 'new')))
   return <section className="results-surface commercial-worklist">
     <header className="results-toolbar"><h2>Hoje</h2></header>
+    <div className="worklist-start">
+      <p><strong>Comece pelo próximo passo desta tela.</strong> Revise empresas antes do contato. A primeira mensagem sai por você; conversas, pagamentos e entregas ficam organizados nas pendências abaixo.</p>
+      <div className="operation-actions">
+        <button type="button" className="button button--primary" onClick={onReview}>Revisar leads</button>
+        <button type="button" className="button button--quiet" onClick={onDiscover}>Buscar novos leads</button>
+      </div>
+    </div>
     <section className="worklist-group">
       <h3>Conversas com clientes</h3>
       {operations.isPending ? <p className="worklist-empty" role="status">Carregando acompanhamentos…</p>
@@ -141,8 +148,9 @@ export function DailyWorklist({ leads, loading, error, onSelect, onRetry, onRevi
           const lead = leads.find(candidate => candidate.lead_key === item.lead_key)
           const next = item.payment_state === 'paid' ? 'Preparar entrega'
             : item.payment_state === 'awaiting_payment' ? 'Acompanhar Pix'
-              : item.whatsapp_notice || (item.contact_state === 'approved' ? 'Acompanhar primeiro contato'
-                : item.contact_state === 'contacted' ? 'Acompanhar resposta' : item.contact_state === 'interested' ? 'Interesse · preparar conceito ou protótipo' : operationStates[item.contact_state])
+              : item.contact_state === 'approved' ? 'Enviar primeira mensagem e confirmar no LeadFlow'
+                : item.whatsapp_notice || (item.contact_state === 'contacted' ? 'Acompanhar resposta'
+                : item.contact_state === 'interested' ? 'Interesse · preparar conceito ou protótipo' : operationStates[item.contact_state])
           return <li key={item.lead_key} className="worklist-row">
             <div className="worklist-detail"><strong>{lead?.name ?? 'Lead'}</strong><span className="operation-notice"
               data-kind={item.payment_state === 'awaiting_payment' || item.whatsapp_notice?.startsWith('Pagamento') ? 'payment' : item.contact_state === 'interested' && item.payment_state === 'none' ? 'creative' : 'other'}>{next}</span></div>
