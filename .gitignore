@@ -1,7 +1,6 @@
 # Environment / secrets
 .env
 .env.*
-!.env.example
 
 # Python
 __pycache__/
@@ -86,3 +85,13 @@ LeadFlow-*-windows-*.zip
 LeadFlow-*-windows-*.zip.sha256
 /frontend/vite.config.js
 /frontend/vite.config.d.ts
+
+whatsapp-connector/node_modules/
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Local secrets and operational sessions
+whatsapp-local/
+session/
+*.pem
+*.key

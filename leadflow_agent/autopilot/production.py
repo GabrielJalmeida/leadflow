@@ -85,78 +85,84 @@ class ProductionStore:
 
     def create(self, lead_key, kind, confirm_simulated_sale=False, mode="simulation", sales_preview=False):
         with self.tasks.transaction():
-            lead = self.tasks.leads.get_lead(lead_key)
-            if not lead:
-                raise TaskMissing("Lead não encontrado.")
-            existing = self._by_kind(lead_key, kind, mode)
-            if existing:
-                return self.detail(existing["id"])
-            if mode == "real":
-                order = OperationsStore(self.tasks).require_active(lead_key, fulfillment=True)
-                authorized = order["payment_state"] != "none"
-                if order["contact_state"] != "interested" and not authorized:
-                    raise TaskConflict("Registre o interesse real do cliente antes de criar a produção.")
-            else:
-                authorized = confirm_simulated_sale
-                if self._conversation_state(lead_key) != "interested":
-                    raise TaskConflict("Registre interesse na conversa simulada antes de criar a produção.")
-            brief = self.tasks.leads.get_brief(lead_key)
-            preview = sales_preview and mode == "real"
-            if not brief or not brief.get("objective", "").strip() or not brief.get("scope", "").strip():
-                if not preview:
-                    raise TaskConflict("Preencha e salve o objetivo e o escopo em Briefing e prévia.")
-                brief = {
-                    "objective": f"Apresentar os serviços de {lead['name']} em uma landing page.",
-                    "scope": "Prévia comercial com apresentação da empresa e dos serviços. Use somente informações confirmadas.",
-                    "revision": 0,
-                }
-            parent = self._by_kind(lead_key, "concept", mode) if kind == "site" else None
-            if parent and parent["state"] != "approved":
-                parent = None
-            if kind == "site" and not preview and (not authorized or not parent):
-                raise TaskConflict("O site exige conceito aprovado no mesmo modo e aceite registrado.")
-            # Export only the operator's saved brief and a small set of business facts.
-            context = {
-                "company": lead["name"], "segment": lead["segment"],
-                "city": lead["location"]["city"], "state": lead["location"]["state"],
-                "objective": brief["objective"], "scope": brief["scope"], "brief_revision": brief["revision"],
+            return self._create(lead_key, kind, confirm_simulated_sale, mode, sales_preview)
+
+    def _create(self, lead_key, kind, confirm_simulated_sale, mode, sales_preview):
+        lead = self.tasks.leads.get_lead(lead_key)
+        if not lead:
+            raise TaskMissing("Lead não encontrado.")
+        existing = self._by_kind(lead_key, kind, mode)
+        if existing:
+            return self.detail(existing["id"])
+        if mode == "real":
+            order = OperationsStore(self.tasks).require_active(lead_key, fulfillment=True)
+            authorized = order["payment_state"] != "none"
+            if order["contact_state"] != "interested" and not authorized:
+                raise TaskConflict("Registre o interesse real do cliente antes de criar a produção.")
+        else:
+            authorized = confirm_simulated_sale
+            if self._conversation_state(lead_key) != "interested":
+                raise TaskConflict("Registre interesse na conversa simulada antes de criar a produção.")
+        brief = self.tasks.leads.get_brief(lead_key)
+        preview = sales_preview and mode == "real"
+        if not brief or not brief.get("objective", "").strip() or not brief.get("scope", "").strip():
+            if not preview:
+                raise TaskConflict("Preencha e salve o objetivo e o escopo em Briefing e prévia.")
+            brief = {
+                "objective": f"Apresentar os serviços de {lead['name']} em uma landing page.",
+                "scope": "Prévia comercial com apresentação da empresa e dos serviços. Use somente informações confirmadas.",
+                "revision": 0,
             }
-            job_id = uuid4().hex
-            now = stamp(self.tasks.clock())
-            self.conn.execute(
-                "INSERT INTO production_requests(id,lead_key,kind,mode,state,context_json,parent_id,created_at,updated_at) "
-                "VALUES(?,?,?,?,'waiting_human',?,?,?,?)",
-                (job_id, lead_key, kind, mode, json.dumps(context, ensure_ascii=False), parent["id"] if parent else None, now, now),
-            )
-            return self.detail(job_id)
+        parent = self._by_kind(lead_key, "concept", mode) if kind == "site" else None
+        if parent and parent["state"] != "approved":
+            parent = None
+        if kind == "site" and not preview and (not authorized or not parent):
+            raise TaskConflict("O site exige conceito aprovado no mesmo modo e aceite registrado.")
+        # Export only the operator's saved brief and a small set of business facts.
+        context = {
+            "company": lead["name"], "segment": lead["segment"],
+            "city": lead["location"]["city"], "state": lead["location"]["state"],
+            "objective": brief["objective"], "scope": brief["scope"], "brief_revision": brief["revision"],
+        }
+        job_id = uuid4().hex
+        now = stamp(self.tasks.clock())
+        self.conn.execute(
+            "INSERT INTO production_requests(id,lead_key,kind,mode,state,context_json,parent_id,created_at,updated_at) "
+            "VALUES(?,?,?,?,'waiting_human',?,?,?,?)",
+            (job_id, lead_key, kind, mode, json.dumps(context, ensure_ascii=False), parent["id"] if parent else None, now, now),
+        )
+        return self.detail(job_id)
 
     def upload(self, job_id, revision, source, content):
         job = self._job(job_id)
         validate_artifact(job["kind"], content)
         checksum = sha256(content).hexdigest()
         with self.tasks.transaction():
-            job = self._job(job_id)
-            self._active_lead(job["lead_key"], job["mode"])
-            previous = self.conn.execute(
-                "SELECT version,sha256,source FROM production_artifacts WHERE request_id=? ORDER BY version DESC LIMIT 1",
-                (job_id,),
-            ).fetchone()
-            if (job["state"] == "in_review" and job["revision"] == revision + 1 and previous and
-                    previous["sha256"] == checksum and previous["source"] == source):
-                return self.detail(job_id)
-            if job["revision"] != revision or job["state"] not in {"waiting_human", "revision_requested"}:
-                raise TaskConflict("A solicitação mudou ou não está aguardando material. Atualize a produção.")
-            used = self.conn.execute("SELECT COALESCE(SUM(size),0) FROM production_artifacts").fetchone()[0]
-            if used + len(content) > ARTIFACT_BUDGET:
-                raise TaskConflict("O espaço reservado para materiais deste banco chegou a 64 MiB.")
-            now = stamp(self.tasks.clock())
-            self.conn.execute(
-                "INSERT INTO production_artifacts(request_id,version,sha256,size,source,content,created_at) "
-                "VALUES(?,?,?,?,?,?,?)",
-                (job_id, (previous["version"] + 1) if previous else 1, checksum, len(content), source, content, now),
-            )
-            self._transition(job_id, "in_review", now)
+            return self._upload(job_id, revision, source, content, checksum)
+
+    def _upload(self, job_id, revision, source, content, checksum):
+        job = self._job(job_id)
+        self._active_lead(job["lead_key"], job["mode"])
+        previous = self.conn.execute(
+            "SELECT version,sha256,source FROM production_artifacts WHERE request_id=? ORDER BY version DESC LIMIT 1",
+            (job_id,),
+        ).fetchone()
+        if (job["state"] == "in_review" and job["revision"] == revision + 1 and previous and
+                previous["sha256"] == checksum and previous["source"] == source):
             return self.detail(job_id)
+        if job["revision"] != revision or job["state"] not in {"waiting_human", "revision_requested"}:
+            raise TaskConflict("A solicitação mudou ou não está aguardando material. Atualize a produção.")
+        used = self.conn.execute("SELECT COALESCE(SUM(size),0) FROM production_artifacts").fetchone()[0]
+        if used + len(content) > ARTIFACT_BUDGET:
+            raise TaskConflict("O espaço reservado para materiais deste banco chegou a 64 MiB.")
+        now = stamp(self.tasks.clock())
+        self.conn.execute(
+            "INSERT INTO production_artifacts(request_id,version,sha256,size,source,content,created_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (job_id, (previous["version"] + 1) if previous else 1, checksum, len(content), source, content, now),
+        )
+        self._transition(job_id, "in_review", now)
+        return self.detail(job_id)
 
     def _transition(self, job_id, state, now):
         self.conn.execute(

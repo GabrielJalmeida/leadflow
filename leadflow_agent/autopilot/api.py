@@ -7,7 +7,11 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
 from ..config import Settings
+from ..contact import resolve_contact_route
 from ..local_installation import InstallationError
+from . import director, projects
+from .calendar_service import Policy as MissionPolicy, budget, advance_today
+from .site_delivery import Page, build
 from .conversation import ConversationStore
 from .operations import OperationsStore
 from .whatsapp import WhatsAppConfig, WhatsAppStore
@@ -227,6 +231,7 @@ class OperationApprove(OperationAction):
 class OperationSent(OperationAction):
     action: Literal["sent"]
     sent_verified: Literal[True]
+    message: str = Field(default="", max_length=4096)
 
 
 class OperationReply(OperationAction):
@@ -307,9 +312,38 @@ def prepare_first_contact(lead_key: str):
 @router.post("/ops/leads/{lead_key}/start-whatsapp")
 def start_whatsapp(lead_key: str):
     with access() as store:
+        ops = OperationsStore(store)
+        # A conversation already owned by the QR connector must never silently
+        # switch to the Meta account just because a token is also configured.
+        local = store.conn.execute("SELECT * FROM local_chats WHERE lead_key=?", (lead_key,)).fetchone()
+        if local:
+            lead = ops._lead(lead_key)
+            recipient = resolve_contact_route(lead).whatsapp_number
+            thread = WhatsAppStore(store, WhatsAppConfig()).thread(lead_key)
+            if (not recipient or recipient != local["number"] or not thread
+                    or thread["recipient"] != recipient or thread["phone_id"] != "local:" + local["owner"]):
+                raise TaskConflict("O número ou vínculo local mudou. Confira a empresa antes de abrir.")
+            initial = store.conn.execute(
+                "SELECT state FROM local_messages WHERE number=? AND kind='initial' ORDER BY id DESC LIMIT 1",
+                (recipient,),
+            ).fetchone()
+            state = initial["state"] if initial else None
+            # Only a definitively cancelled initial send, already taken over
+            # by the operator, can be prepared manually. Never duplicate an
+            # active, confirmed or uncertain message.
+            if local["state"] == "human" and state == "cancelled" and not store.conn.execute(
+                "SELECT 1 FROM local_messages WHERE number=? AND kind='initial' AND state!='cancelled'",
+                (recipient,),
+            ).fetchone():
+                return ops.start_whatsapp(lead_key, on_start=lambda item: WhatsAppStore(
+                    store, WhatsAppConfig(phone_id="local:" + local["owner"])
+                ).bind(item, "web"))
+            return {"channel": "whatsapp", "message": "",
+                    "url": f"https://web.whatsapp.com/send?phone={recipient}",
+                    "mode": "inspect_local", "local_state": state or local["state"]}
         config = WhatsAppConfig.load()
         bind = (lambda lead: WhatsAppStore(store, config).bind(lead, "web")) if config.configured else None
-        return OperationsStore(store).start_whatsapp(lead_key, on_start=bind)
+        return ops.start_whatsapp(lead_key, on_start=bind)
 
 
 @router.post("/ops/leads/{lead_key}")
@@ -406,6 +440,7 @@ class SiteSpecUpdate(Revision):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     headline: str = Field(min_length=1, max_length=140)
     intro: str = Field(default="", max_length=450)
+    content: str = Field(default="", max_length=1800)
     accent: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     section: Literal["about", "services", "portfolio"]
 
@@ -457,3 +492,152 @@ def preview_site(job_id: str, version: Annotated[int | None, Query(ge=1)] = None
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
     })
+
+
+@router.get("/agency")
+def agency_board(request: Request):
+    with access() as tasks:
+        return director.board(tasks, request.app.state.director)
+
+
+@router.get("/agency/{mission_id}")
+def agency_leads(mission_id: str):
+    with access() as tasks:
+        return director.candidates(tasks, mission_id)
+
+
+from .mission_command import Command, interpret
+
+@router.post("/agency/interpret")
+def interpret_mission(body: Command):
+    return interpret(body)
+
+
+@router.post("/agency")
+def create_mission(body: director.Mission):
+    with access() as tasks:
+        director.schedule(tasks, body, Settings.load())
+        return {"id": body.id}
+
+
+@router.post("/agency/{mission_id}/{action}")
+def control_mission(mission_id: str, action: Literal["pause", "resume", "end"]):
+    with access() as tasks:
+        director.change(tasks, mission_id, action)
+        return {"id": mission_id}
+
+
+@router.get("/office")
+def office_status(request: Request, response: Response):
+    from .office import snapshot
+    response.headers["Cache-Control"] = "no-store"
+    with access() as tasks:
+        return snapshot(tasks, request.app.state.director, Settings.load())
+
+
+
+@router.post("/calendar/{mission_id}")
+def run_today(mission_id: str):
+    with access() as tasks:
+        advance_today(tasks, mission_id)
+        return {"scheduled": True}
+
+
+@router.get("/projects")
+def portfolio(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with access() as tasks:
+        return projects.overview(tasks)
+
+
+@router.put("/projects/offer")
+def save_catalog(body: projects.Offer):
+    with access() as tasks:
+        return projects.save_offer(tasks, body)
+
+
+@router.get("/projects/offers/{version}")
+def offer_snapshot(version: int):
+    with access() as tasks:
+        return projects.catalog(tasks.conn, version)
+
+
+@router.get("/projects/client/{key}")
+def project(key: str, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with access() as tasks:
+        return projects.detail(tasks, key)
+
+
+@router.put("/projects/client/{key}/brief")
+def revise_project(key: str, body: projects.Brief):
+    with access() as tasks:
+        return projects.save_memory(tasks, key, body)
+
+
+@router.post("/projects/client/{key}/entries")
+def project_entry(key: str, body: projects.Entry):
+    with access() as tasks:
+        return projects.add_entry(tasks, key, body)
+
+
+
+@router.post("/projects/client/{key}/site")
+def build_project_site(key: str, body: Page):
+    with access() as tasks:
+        return build(tasks, key, body)
+
+
+
+@router.put("/mission-policy")
+def save_mission_policy(body: MissionPolicy):
+    with access() as tasks, tasks.transaction():
+        tasks.conn.execute("INSERT OR REPLACE INTO mission_policy VALUES(1,?)",(body.model_dump_json(),))
+        return budget(tasks)
+
+
+@router.get("/projects/client/{key}/delivery/{version}")
+def download_delivery(key: str, version: int):
+    from .site_delivery import package
+    with access() as tasks:
+        return production_download(*package(tasks,key,version))
+
+
+class AgencySwitch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    paused: bool
+
+
+@router.get("/control")
+def control_status():
+    with access() as tasks:
+        return {"paused":tasks.agency_paused()}
+
+
+@router.put("/control")
+def control_agency(body: AgencySwitch):
+    with access() as tasks, tasks.transaction():
+        tasks.conn.execute("""INSERT INTO app_settings(key,value_json) VALUES('agency_paused',?)
+            ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP""",
+            ("true" if body.paused else "false",))
+        if body.paused:
+            from .local_wa import bridge
+            bridge.paused=True
+            tasks.conn.execute("""UPDATE whatsapp_threads SET paused=1,notice='Pausa geral · conferir antes de retomar'
+                WHERE lead_key IN (SELECT lead_key FROM whatsapp_outbox WHERE state='queued')""")
+            tasks.conn.execute("UPDATE whatsapp_outbox SET state='cancelled',flyer=NULL WHERE state='queued'")
+        return {"paused":tasks.agency_paused()}
+
+
+class ContactCap(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    limit: int=Field(ge=1,le=100)
+
+
+@router.put("/contact-cap")
+def contact_cap(body: ContactCap):
+    with access() as tasks, tasks.transaction():
+        tasks.conn.execute("""INSERT INTO app_settings(key,value_json) VALUES('contact_cap',?)
+            ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP""",
+            (str(body.limit),))
+        return tasks.leads.contact_usage()

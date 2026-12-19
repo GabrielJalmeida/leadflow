@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   if (!headers.has('Accept')) headers.set('Accept', 'application/json')
   if (init?.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
@@ -36,7 +36,59 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+export type WhatsAppConnection = {
+  configured: boolean
+  windows: boolean
+  source: 'windows' | 'environment' | 'off' | 'error'
+  phone_id: string
+  version: string
+  signals: Partial<Record<'number' | 'name' | 'checked' | 'challenge' | 'incoming' | 'subscribed', string>>
+}
+
+export type Tunnel = { installed: boolean; running: boolean; url: string; error: string }
+export type Assistant = { ai: boolean; available: boolean; instructions: string; limit: number; calls: number }
+type WhatsAppRow = {preview: string; lead_key: string; name: string; paused: number; notice: string | null; updated_at: string; contact_state: string; payment_state: string}
+
+const connectionPath = '/whatsapp/connection'
+export type Mission = {
+  id: string; segment: string; city: string; state: string; calls: number; target: number; hour: number | null; days?: number[]; offset?:number|null
+  auto_queue?:boolean; min_score?:number; ai: boolean; instagram: boolean; no_site: boolean; preview: boolean; provider: string
+}
+type Cycle = {
+  id: number; run_id: number | null; state: string; note: string; started_at: string; finished_at?:string|null; cost?:number|null; total: number; queued_total?: number
+  usage: Record<string, number>; run_status: string | null; progress?: {candidates: number; queries: number}
+}
+type Candidate = {
+  lead: LeadCard; score: number; explanation: string; draft: string | null; notice: string | null
+  contact_state: string | null; payment_state: string | null; production: string | null; preview_error: string | null
+}
+export type Budget = {policy: Record<string,number|null>;used:Record<string,number>;day:string}
+type MissionBoard = {budget:Budget;warning: string; items: {spec: Mission; state: string; calendar:{next:string;missed:number;due:boolean}; cycles: Cycle[]}[]}
+export type OfficeData = {
+  ready:boolean; warning:string; working:string|null; observed:string; providers:string[]
+  missions: {id:string; spec:Mission; state:string; stage:string|null; note:string; started_at:string|null; due:boolean;
+    found:number; fresh:number; pending:number; previews:number; progress?:{candidates:number;queries:number}|null}[]
+  channel:{configured:boolean;enabled:boolean;offer:boolean;attention:number;queued:number;sending:number;ai:boolean;limit:number;calls:number}
+  feed:{at_time:string;role:string;subject:string;label:string}[]
+}
 export const api = {
+  delivery: (key:string,version:number)=>API_BASE+'/autopilot/projects/client/'+encodeURIComponent(key)+'/delivery/'+version,
+  office: () => request<OfficeData>('/autopilot/office',{cache:'no-store'}),
+  missions: () => request<MissionBoard>('/autopilot/agency'),
+  candidates: (id:string) => request<{items: Candidate[]}>('/autopilot/agency/' + id),
+  launch: (mission: Mission) => request<{id:string}>('/autopilot/agency', {method:'POST', body:JSON.stringify(mission)}),
+  control: ({id,action}:{id:string; action:string}) => request(action==='now'?'/autopilot/calendar/'+id:'/autopilot/agency/' + id + '/' + action,{method:'POST',body:'{}'}),
+  tunnel: () => request<Tunnel>('/whatsapp/tunnel'),
+  toggleTunnel: (start: boolean) => request<Tunnel>('/whatsapp/tunnel', { method: start ? 'POST' : 'DELETE', body: '{}' }),
+  assistant: () => request<Assistant>('/whatsapp/agent'),
+  saveAssistant: (values: Pick<Assistant, 'ai' | 'instructions' | 'limit'>) => request<Assistant>('/whatsapp/agent', { method: 'PUT', body: JSON.stringify(values) }),
+  inbox: () => request<{ items: WhatsAppRow[] }>('/whatsapp/inbox'),
+  inboxLead: (key: string) => request<LeadCard>('/whatsapp/inbox/' + encodeURIComponent(key)),
+  connection: () => request<WhatsAppConnection>(connectionPath, { cache: 'no-store' }),
+  saveConnection: (values: Record<string, string>) => request<WhatsAppConnection>(connectionPath, { method: 'PUT', body: JSON.stringify(values) }),
+  disconnect: () => request<WhatsAppConnection>(connectionPath, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } }),
+  checkConnection: () => request<WhatsAppConnection>(connectionPath + '/check', { method: 'POST', body: '{}' }),
+  subscribeConnection: (waba: string) => request<WhatsAppConnection>(connectionPath + '/subscribe?waba=' + encodeURIComponent(waba), { method: 'POST', body: '{}' }),
   autopilotDiagnostic: () => request<{ ok: boolean; state: string; mode: string; result: { message: string } | null; events: string[]; isolated: boolean; network_calls: number }>('/autopilot/prospecting/simulation-check', { method: 'POST', body: '{}' }),
   prospectingRuns: () => request<{ items: ProspectingRun[] }>('/autopilot/prospecting/runs'),
   conversionMetrics: (days: number) => request<ConversionMetrics>(`/autopilot/metrics?days=${days}`),
@@ -116,7 +168,7 @@ export const api = {
   createBackup: () => request<{ name: string; path: string }>('/setup/backup', { method: 'POST', body: '{}' }),
   checkDesktopUpdates: () => request<DesktopReleaseCheck>('/setup/check-updates', { method: 'POST', body: '{}' }),
   setupDiagnostics: () => request<SetupDiagnostics>('/setup/diagnostics'),
-  scheduleDataChange: (mode: 'move' | 'restore', path: string) => request<{ restart_required: boolean }>('/setup/data-change', { method: 'POST', body: JSON.stringify({ mode, path }) }),
+  scheduleDataChange: (mode: 'move' | 'restore' | 'new' | 'select', path: string) => request<{ restart_required: boolean }>('/setup/data-change', { method: 'POST', body: JSON.stringify({ mode, path }) }),
   cancelDataChange: () => request<{ cancelled: boolean }>('/setup/data-change', { method: 'DELETE' }),
   segments: () => request<SegmentCatalog>('/catalog/segments'),
   profiles: () => request<ProfileCatalog>('/catalog/profiles'),

@@ -253,3 +253,191 @@ CREATE TABLE IF NOT EXISTS whatsapp_outbox (
 );
 CREATE INDEX IF NOT EXISTS whatsapp_due ON whatsapp_outbox(state, send_after);
 """
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS agency_missions (
+    id TEXT PRIMARY KEY,
+    spec TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('active','paused','ended')),
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agency_cycles (
+    id INTEGER PRIMARY KEY,
+    mission_id TEXT NOT NULL REFERENCES agency_missions(id),
+    slot TEXT NOT NULL,
+    state TEXT NOT NULL,
+    run_id INTEGER UNIQUE REFERENCES research_runs(id),
+    started_at TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    UNIQUE(mission_id,slot)
+);
+CREATE TABLE IF NOT EXISTS agency_candidates (
+    lead_key TEXT PRIMARY KEY REFERENCES leads(lead_key),
+    cycle_id INTEGER NOT NULL REFERENCES agency_cycles(id),
+    score INTEGER NOT NULL,
+    priority INTEGER NOT NULL,
+    explanation TEXT NOT NULL,
+    preview_error TEXT
+);
+CREATE INDEX IF NOT EXISTS agency_by_cycle ON agency_candidates(cycle_id);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS agency_offers(
+ id INTEGER PRIMARY KEY, body TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_briefs(
+ lead_key TEXT NOT NULL REFERENCES commercial_orders(lead_key),
+ revision INTEGER NOT NULL, body TEXT NOT NULL, offer_id INTEGER REFERENCES agency_offers(id),
+ created_at TEXT NOT NULL, PRIMARY KEY(lead_key, revision)
+);
+CREATE TABLE IF NOT EXISTS project_entries(
+ id INTEGER PRIMARY KEY, lead_key TEXT NOT NULL REFERENCES commercial_orders(lead_key),
+ kind TEXT NOT NULL, amount INTEGER NOT NULL, reference TEXT NOT NULL,
+ month TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS monthly_once ON project_entries(lead_key,month) WHERE kind='monthly';
+CREATE UNIQUE INDEX IF NOT EXISTS receipt_once ON project_entries(reference COLLATE NOCASE) WHERE kind='monthly';
+CREATE TABLE IF NOT EXISTS agency_slots(
+ mission_id TEXT NOT NULL REFERENCES agency_missions(id), slot TEXT NOT NULL,
+ requested_at TEXT NOT NULL, PRIMARY KEY(mission_id,slot)
+);
+CREATE TABLE IF NOT EXISTS cycle_times(
+ cycle_id INTEGER PRIMARY KEY REFERENCES agency_cycles(id), finished_at TEXT NOT NULL
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS mission_policy(
+ id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mission_reservations(
+ cycle INTEGER PRIMARY KEY REFERENCES agency_cycles(id), day TEXT NOT NULL,
+ provider TEXT NOT NULL, calls INTEGER NOT NULL, ai INTEGER NOT NULL, rates TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mission_reservation_day ON mission_reservations(day,provider);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS project_pages(
+ job TEXT NOT NULL REFERENCES production_requests(id), version INTEGER NOT NULL,
+ fields TEXT NOT NULL, PRIMARY KEY(job,version)
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS reply_terms(
+ job INTEGER PRIMARY KEY REFERENCES whatsapp_outbox(id) ON DELETE CASCADE,
+ offer INTEGER REFERENCES agency_offers(id), text TEXT NOT NULL
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_chats(
+ number TEXT PRIMARY KEY, owner TEXT NOT NULL, lead_key TEXT UNIQUE REFERENCES commercial_orders(lead_key),
+ state TEXT NOT NULL, questions INTEGER NOT NULL DEFAULT 0, authorized_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS local_messages(
+ id INTEGER PRIMARY KEY, number TEXT NOT NULL REFERENCES local_chats(number),
+ kind TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, created INTEGER NOT NULL,
+ provider_id TEXT UNIQUE, processed INTEGER
+);
+CREATE INDEX IF NOT EXISTS local_queue ON local_messages(state, id);
+DROP INDEX IF EXISTS local_initial;
+CREATE INDEX IF NOT EXISTS local_initial_recipient ON local_messages(number) WHERE kind='initial';
+CREATE TABLE IF NOT EXISTS local_guard(singleton INTEGER PRIMARY KEY, next_at INTEGER NOT NULL);
+INSERT OR IGNORE INTO local_guard VALUES(1,0);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS managed_sites(
+ lead_key TEXT PRIMARY KEY REFERENCES commercial_orders(lead_key), job TEXT UNIQUE NOT NULL REFERENCES production_requests(id),
+ version INTEGER NOT NULL, slug TEXT UNIQUE NOT NULL, state TEXT NOT NULL, site TEXT, deploy TEXT,
+ acceptance TEXT NOT NULL REFERENCES local_messages(provider_id), created INTEGER NOT NULL, attempts INTEGER DEFAULT 0,
+ updated INTEGER DEFAULT 0, note TEXT DEFAULT ''
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_sales (
+ number TEXT PRIMARY KEY REFERENCES local_chats(number),
+ services TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT 'talk',
+ closed_at INTEGER, job TEXT, reason TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS local_permissions (
+ owner TEXT NOT NULL, number TEXT NOT NULL, proof TEXT NOT NULL, expires INTEGER NOT NULL,
+ PRIMARY KEY(owner,number)
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS web_greetings(
+ lead_key TEXT PRIMARY KEY REFERENCES leads(lead_key) ON DELETE CASCADE,
+ number TEXT NOT NULL, owner TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL,
+ state TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS single_web_greeting ON web_greetings((1)) WHERE state='open';
+CREATE TABLE IF NOT EXISTS web_preferences(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL);
+INSERT OR IGNORE INTO web_preferences VALUES(1,1);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_voice (
+ provider_id TEXT PRIMARY KEY, owner TEXT NOT NULL, number TEXT NOT NULL,
+ state TEXT NOT NULL, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS local_voice_output (
+ job INTEGER PRIMARY KEY REFERENCES local_messages(id) ON DELETE CASCADE, state TEXT NOT NULL
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_briefs(
+ number TEXT PRIMARY KEY REFERENCES local_chats(number) ON DELETE CASCADE, payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS local_attention(
+ id INTEGER PRIMARY KEY, number TEXT NOT NULL REFERENCES local_chats(number) ON DELETE CASCADE,
+ kind TEXT NOT NULL, source TEXT NOT NULL, reason TEXT NOT NULL, summary TEXT NOT NULL,
+ created INTEGER NOT NULL, acknowledged INTEGER, UNIQUE(number,kind,source)
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_preview_preferences(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), enabled INTEGER NOT NULL DEFAULT 0,
+ monthly_limit INTEGER NOT NULL DEFAULT 10
+);
+INSERT OR IGNORE INTO local_preview_preferences VALUES(1,0,10);
+CREATE TABLE IF NOT EXISTS local_preview_deploys(
+ job INTEGER PRIMARY KEY REFERENCES local_messages(id) ON DELETE CASCADE,
+ number TEXT NOT NULL REFERENCES local_chats(number) ON DELETE CASCADE,
+ slug TEXT NOT NULL, site TEXT, deploy TEXT, state TEXT NOT NULL,
+ digest TEXT NOT NULL, url TEXT, note TEXT NOT NULL DEFAULT '',
+ content BLOB, checked INTEGER NOT NULL DEFAULT 0, link_job INTEGER,
+ created INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS local_preview_number ON local_preview_deploys(number,job);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_preview_quality(
+ job INTEGER PRIMARY KEY REFERENCES local_messages(id) ON DELETE CASCADE,
+ state TEXT NOT NULL DEFAULT 'pending', attempt INTEGER NOT NULL DEFAULT 0,
+ html TEXT, image TEXT, digest TEXT, image_digest TEXT, score INTEGER,
+ note TEXT NOT NULL DEFAULT '', retry_at INTEGER NOT NULL DEFAULT 0,
+ dispatched INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE TABLE IF NOT EXISTS local_preview_reviews(
+ job INTEGER NOT NULL REFERENCES local_preview_quality(job) ON DELETE CASCADE,
+ attempt INTEGER NOT NULL, verdict TEXT NOT NULL, evidence TEXT NOT NULL,
+ created INTEGER NOT NULL DEFAULT (unixepoch()), PRIMARY KEY(job,attempt)
+);
+"""
+
+AUTOMATION_SCHEMA += """
+CREATE TABLE IF NOT EXISTS local_lookup_attempts(
+ job INTEGER PRIMARY KEY REFERENCES local_messages(id) ON DELETE CASCADE,
+ attempts INTEGER NOT NULL, next_at INTEGER NOT NULL,
+ reason TEXT NOT NULL
+);
+"""

@@ -25,6 +25,8 @@ def classify(message):
     normalized = unicodedata.normalize("NFKD", message.casefold())
     normalized = "".join(letter for letter in normalized if not unicodedata.combining(letter))
     normalized = " ".join(normalized.split())
+    if re.fullmatch(r"(?:pare|parar|sair|remover|remova|nao quero)[.!? ]*", normalized):
+        return "opt_out"
     for intent, pattern in RULES:
         if re.search(pattern, normalized):
             return intent
@@ -50,9 +52,9 @@ def reply_draft(intent, state):
     if intent == "review":
         return "review", None
     if intent == "interest":
-        return "interested", "Para entender se uma landing page atende ao seu negócio, qual é o objetivo principal do site?"
+        return "interested", "Para entender se um site atende ao seu negócio, qual é o objetivo principal do site?"
     if intent == "price":
-        return state, f"A oferta inicial de landing page é de {offer_terms()}. Posso entender o que você precisa para avaliar se a proposta faz sentido?"
+        return state, f"A oferta inicial de site é de {offer_terms()}. Posso entender o que você precisa para avaliar se a proposta faz sentido?"
     if intent == "objection":
         return state, "Entendo. Se quiser, posso explicar a proposta para você avaliar com calma se atende ao que precisa."
     return state, None
@@ -110,11 +112,11 @@ class ConversationStore:
             elif state == "interested":
                 if action == "proposal":
                     draft = (
-                        f"Proposta preliminar de landing page: {offer_terms()}. "
+                        f"Proposta preliminar de site: {offer_terms()}. "
                         "Escopo, condições e prazo precisam ser confirmados antes da contratação."
                     )
                 else:
-                    draft = "Olá! Você gostaria de continuar conversando sobre a landing page para o seu negócio?"
+                    draft = "Olá! Você gostaria de continuar conversando sobre o site para o seu negócio?"
             else:
                 raise TaskConflict("Proposta e follow-up exigem interesse registrado e conversa disponível.")
 

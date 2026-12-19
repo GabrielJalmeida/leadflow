@@ -10,9 +10,14 @@ analysis = Analysis(
     pathex=[str(root)],
     binaries=[],
     datas=[
+        *((str(root / "whatsapp-connector" / name), "whatsapp-connector") for name in ("index.cjs","test.cjs","package.json","package-lock.json","instalar.cmd")),
         (str(frontend), "frontend/dist"),
         (str(root / "leadflow_agent" / "autopilot" / "SKILL.md"), "leadflow_agent/autopilot"),
         (str(root / "leadflow_agent" / "autopilot" / "PRODUCTION_SKILL.md"), "leadflow_agent/autopilot"),
+        (str(root / "leadflow_agent" / "autopilot" / "references"), "leadflow_agent/autopilot/references"),
+        (str(root / "leadflow_agent" / "autopilot" / "QUALITY_SKILL.md"), "leadflow_agent/autopilot"),
+        (str(root / "leadflow_agent" / "autopilot" / "assets"), "leadflow_agent/autopilot/assets"),
+        (str(root / "leadflow_agent" / "autopilot" / "AGENT_SKILLS.md"), "leadflow_agent/autopilot"),
     ],
     hiddenimports=[
         "uvicorn.lifespan.on", "uvicorn.loops.auto", "uvicorn.loops.asyncio",

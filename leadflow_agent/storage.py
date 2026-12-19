@@ -14,7 +14,7 @@ from .models import Lead, ResearchReport, lead_from_dict, utc_now_iso
 from .scoring import score_lead
 
 
-DB_SCHEMA_VERSION = 16
+DB_SCHEMA_VERSION = 28
 
 ARCHIVED_STAGES = {"ignored", "hidden"}
 LEAD_STAGES = {
@@ -247,20 +247,25 @@ class LeadStore:
             self.conn.execute("ALTER TABLE leads ADD COLUMN follow_up_at TEXT")
         if "follow_up_note" not in columns:
             self.conn.execute("ALTER TABLE leads ADD COLUMN follow_up_note TEXT NOT NULL DEFAULT ''")
-        self.conn.execute("CREATE TABLE IF NOT EXISTS contact_queue (lead_key TEXT PRIMARY KEY, queued_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, status TEXT NOT NULL DEFAULT 'queued', message TEXT, last_action_at TEXT, FOREIGN KEY (lead_key) REFERENCES leads(lead_key))")
-        self.conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
-        self.conn.execute("CREATE TABLE IF NOT EXISTS lead_interactions (id INTEGER PRIMARY KEY AUTOINCREMENT, lead_key TEXT NOT NULL, occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, kind TEXT NOT NULL DEFAULT 'note', channel TEXT NOT NULL DEFAULT 'manual', outcome TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', FOREIGN KEY (lead_key) REFERENCES leads(lead_key))")
         self.conn.execute(f"PRAGMA user_version={DB_SCHEMA_VERSION}")
 
     def close(self) -> None:
         self.conn.close()
 
-    def save_report(self, report: ResearchReport) -> int:
+    def save_report(self, report: ResearchReport, *, cycle_id: int | None = None) -> int:
         # Resolve identities inside the write transaction so concurrent runs
         # see commits from any writer that acquired the lock first.
         with self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
-            return self._save_report(report)
+            run_id = self._save_report(report)
+            if cycle_id is not None:
+                changed = self.conn.execute(
+                    "UPDATE agency_cycles SET run_id=?,state='assessing' WHERE id=? AND state='searching'",
+                    (run_id, cycle_id),
+                )
+                if changed.rowcount != 1:
+                    raise RuntimeError("Ciclo de pesquisa desatualizado.")
+            return run_id
 
     def _save_report(self, report: ResearchReport) -> int:
         cur = self.conn.execute(
@@ -389,10 +394,16 @@ class LeadStore:
             lead.evidence[:0] = [entry for entry in saved.evidence if entry.target_field in retained]
             score_lead(lead)
 
-    def identity_index(self) -> LeadIdentityIndex:
+    def identity_index(self, *, retry_unqualified: bool = False) -> LeadIdentityIndex:
         rows = self.conn.execute(
             "SELECT lead_key, name, city, state, country, address, phone, website, "
-            "source_provider, payload_json FROM leads"
+            "source_provider, payload_json FROM leads" + (
+                " WHERE lifecycle_status!='new' OR last_contacted_at IS NOT NULL"
+                " OR website IS NOT NULL OR EXISTS(SELECT 1 FROM contact_queue q WHERE q.lead_key=leads.lead_key)"
+                " OR EXISTS(SELECT 1 FROM commercial_orders o WHERE o.lead_key=leads.lead_key)"
+                " OR EXISTS(SELECT 1 FROM lead_reviews r WHERE r.lead_key=leads.lead_key)"
+                if retry_unqualified else ""
+            )
         )
 
         def entries():
@@ -584,6 +595,18 @@ class LeadStore:
         ).fetchone()
         return None if row is None else self._queue_entry(row)
 
+    def contact_usage(self):
+        cap=self.conn.execute("SELECT value_json FROM app_settings WHERE key='contact_cap'").fetchone()
+        used=self.conn.execute("""SELECT COUNT(DISTINCT lead_key) FROM lead_interactions
+            WHERE kind='contact' AND outcome='sent' AND channel='whatsapp'
+            AND date(occurred_at,'localtime')=date('now','localtime')""").fetchone()[0]
+        pending=self.conn.execute("""SELECT COUNT(*) FROM whatsapp_outbox WHERE kind='flyer'
+            AND state IN ('queued','sending','uncertain') AND expires>unixepoch()""").fetchone()[0]
+        pending += self.conn.execute("""SELECT COUNT(*) FROM local_messages
+            WHERE kind='initial' AND (state='sending' OR (state='uncertain'
+            AND date(coalesce(processed,created),'unixepoch','localtime')=date('now','localtime')))""").fetchone()[0]
+        return {"sent":used,"reserved":pending,"limit":int(cap[0]) if cap else 20}
+
     def list_queue(self) -> list[dict]:
         rows = self.conn.execute(
             f"SELECT q.queued_at, q.status, q.message, q.last_action_at, {LEAD_CARD_COLUMNS} "
@@ -633,7 +656,7 @@ class LeadStore:
             return {**draft, "revision": revision}
 
     def get_app_settings(self, defaults: dict[str, object] | None = None) -> dict[str, object]:
-        stored = {str(row[0]): json.loads(row[1]) for row in self.conn.execute("SELECT key, value_json FROM app_settings").fetchall()}
+        stored = {str(row[0]): json.loads(row[1]) for row in self.conn.execute("SELECT key, value_json FROM app_settings WHERE key NOT IN ('wa_usage','wa_agent','agency_paused','contact_cap')").fetchall()}
         result = dict(defaults or {})
         result.update(stored)
         return result

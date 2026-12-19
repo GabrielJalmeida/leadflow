@@ -88,7 +88,15 @@ class OperationsStore:
 
     def start_whatsapp(self, lead_key, on_start=None):
         with self.tasks.transaction():
+            usage=self.tasks.leads.contact_usage()
+            if usage["sent"]+usage["reserved"]>=usage["limit"]:
+                raise TaskConflict("Limite diário de primeiros contatos pelo WhatsApp atingido.")
             lead = self._lead(lead_key)
+            number=resolve_contact_route(lead).whatsapp_number
+            if number and self.conn.execute("""SELECT 1 FROM whatsapp_threads t
+                  JOIN commercial_orders o ON o.lead_key=t.lead_key
+                  WHERE t.recipient=? AND o.contact_state IN ('opted_out','declined')""",(number,)).fetchone():
+                raise TaskConflict("Este número recusou o contato.")
             row = self.row(lead_key)
             if not row:
                 now = stamp(self.tasks.clock())
@@ -106,15 +114,41 @@ class OperationsStore:
                 on_start(lead)
             return approach
 
+    def checked_for_manual_chat(self, lead):
+        # Human decisions have precedence. Recheck current evidence at the moment
+        # the operator requests an individual chat. No template consent is inferred.
+        if lead.get("review"):
+            return lead["review"]["status"]=="reviewed"
+        if lead["lifecycle"]["status"]!="queued" or lead["lifecycle"].get("last_contacted_at"):
+            return False
+        row=self.conn.execute("""SELECT m.spec FROM agency_candidates a
+            JOIN agency_cycles c ON a.cycle_id=c.id JOIN agency_missions m ON c.mission_id=m.id
+            JOIN contact_queue q ON q.lead_key=a.lead_key
+            WHERE a.lead_key=? AND q.status='queued' AND m.state!='ended'
+            ORDER BY m.state='active' DESC,c.id DESC""",(lead["lead_key"],)).fetchall()
+        if not row:
+            return False
+        from .director import Mission,triage
+        from .prospecting import ProspectingStore
+        _,assessment,_=ProspectingStore(self.tasks)._current(lead["lead_key"])
+        route=resolve_contact_route(lead)
+        for entry in row:
+            mission=Mission.model_validate_json(entry[0])
+            if mission.auto_queue and triage(assessment,route,mission)[0]:
+                return True
+        return False
+
     def approach(self, lead_key):
         lead = self._lead(lead_key)
         order = self.require_active(lead_key)
+        if self.conn.execute("SELECT 1 FROM local_chats WHERE lead_key=? AND state='active'",(lead_key,)).fetchone():
+            raise TaskConflict("Conversa na fila local. Assuma o atendimento no painel de WhatsApp local primeiro.")
         if order["contact_state"] != "approved":
             raise TaskConflict("O primeiro envio desta operação já foi registrado.")
-        if (lead.get("review") or {}).get("status") != "reviewed" or lead["lifecycle"]["status"] not in FIRST_CONTACT_STAGES:
+        if not self.checked_for_manual_chat(lead) or lead["lifecycle"]["status"] not in FIRST_CONTACT_STAGES:
             raise TaskConflict("A abordagem exige revisão atual e lead sem primeiro contato registrado.")
         message = (
-            f"Olá, equipe da empresa {lead['name']}! Trabalho com landing pages para negócios. "
+            f"Olá, equipe da empresa {lead['name']}! Trabalho com sites para negócios. "
             "Posso apresentar uma ideia de página para mostrar seus serviços?"
         )
         route = resolve_contact_route(lead)
@@ -156,10 +190,16 @@ class OperationsStore:
                 }
                 payload = handlers[action](lead, row, payload, now)
                 self.conn.execute("UPDATE commercial_orders SET revision=revision+1,updated_at=? WHERE lead_key=?", (now, lead_key))
+            if action in {"reply","outgoing","stop","accept"}:
+                self.conn.execute("UPDATE whatsapp_threads SET paused=1, notice='Condução manual' WHERE lead_key=?",(lead_key,))
             self.record_event(lead_key, action, payload, now)
             return self.view(lead_key)
 
     def record_event(self, lead_key, action, payload, now):
+        if action in ("reply","stop","outgoing","accept") and not payload.get("historical") and "provider_id" not in payload:
+            self.conn.execute("UPDATE leads SET follow_up_at=NULL,follow_up_note='' WHERE lead_key=?",(lead_key,))
+
+            self.conn.execute("UPDATE whatsapp_outbox SET state='cancelled' WHERE lead_key=? AND state='queued' AND kind='reply'",(lead_key,))
         self.conn.execute(
             "INSERT INTO commercial_order_events(lead_key,kind,payload_json,created_at) VALUES(?,?,?,?)",
             (lead_key, action, json.dumps(payload, ensure_ascii=False), now),
@@ -173,7 +213,10 @@ class OperationsStore:
         return payload["intent"]
 
     def _approve(self, lead, row, data, now, *, manual_launch=False):
-        if row or (lead.get("review") or {}).get("status") != "reviewed" or lead["lifecycle"]["status"] not in FIRST_CONTACT_STAGES:
+        checked = (lead.get("review") or {}).get("status")=="reviewed"
+        if manual_launch:
+            checked=self.checked_for_manual_chat(lead)
+        if row or not checked or lead["lifecycle"]["status"] not in FIRST_CONTACT_STAGES:
             raise TaskConflict("Revise um lead sem contato registrado antes de liberar a abordagem.")
         permission = data["permission_reference"]
         if data["channel"] == "whatsapp" and not permission and not manual_launch:
@@ -197,6 +240,10 @@ class OperationsStore:
         self.approach(lead["lead_key"])
         self.conn.execute("UPDATE commercial_orders SET contact_state='contacted' WHERE lead_key=?", (lead["lead_key"],))
         self._record_contact(lead, "contact", row["channel"], "sent", now, "contacted")
+        if data.get("message"):
+            self.conn.execute("UPDATE lead_interactions SET note=? WHERE id=last_insert_rowid() AND lead_key=?",
+                              (data["message"], lead["lead_key"]))
+            return {"text": data["message"]}
         return {}
 
     def _reply(self, lead, row, data, now):
@@ -258,8 +305,16 @@ class OperationsStore:
         amount = json.loads(row["proposal_json"])["amount_minor"]
         if amount != data["amount_minor"]:
             raise TaskConflict("O valor recebido precisa corresponder ao valor do pedido.")
+        from .projects import check_reference
+        check_reference(self.conn,data["reference"])
         self.conn.execute("UPDATE commercial_orders SET payment_state='paid',payment_reference=? WHERE lead_key=?",
                           (data["reference"], lead["lead_key"]))
+        managed=self.conn.execute("SELECT * FROM managed_sites WHERE lead_key=? AND state='verified'",(lead["lead_key"],)).fetchone()
+        if managed:
+            deployment={"url":"https://"+managed["slug"]+".netlify.app/","hosting_reference":managed["deploy"],"artifact_version":managed["version"]}
+            self._publish(lead,self.row(lead["lead_key"]),deployment,now)
+            self.record_event(lead["lead_key"],"publish",deployment,now)
+            self.conn.execute("UPDATE local_chats SET state='paid' WHERE lead_key=? AND state='payment'",(lead["lead_key"],))
         return data
 
     def _publish(self, lead, row, data, now):
@@ -268,6 +323,13 @@ class OperationsStore:
         site = self._site(lead["lead_key"])
         if not site or site["state"] != "approved" or self._latest_approved(site["id"]) != data["artifact_version"]:
             raise TaskConflict("A entrega exige a versão atual do site aprovada na produção real.")
+        from zipfile import ZipFile
+        from io import BytesIO
+        artifact = self.conn.execute("SELECT content FROM production_artifacts WHERE request_id=? AND version=?",
+                                     (site['id'],data["artifact_version"])).fetchone()
+        with ZipFile(BytesIO(artifact[0])) as bundle:
+            if any(n.casefold() in ("site_spec.json","briefing.json") for n in bundle.namelist()):
+                raise TaskConflict("Este pacote contém documentos internos. Crie a versão pública em Clientes → Entrega.")
         previous = self.conn.execute(
             "SELECT artifact_version,url FROM commercial_deployments WHERE lead_key=? ORDER BY id DESC LIMIT 1",
             (lead["lead_key"],),
@@ -308,6 +370,10 @@ class OperationsStore:
         key = lead["lead_key"]
         site = self._site(key)
         delivery = self.conn.execute("SELECT 1 FROM commercial_deployments WHERE lead_key=? LIMIT 1", (key,)).fetchone()
+        from .projects import memory, maintenance_count
+        limit = memory(self.conn,key)["allowance"]
+        if limit is not None and maintenance_count(self.conn,key,now)>=limit:
+            raise TaskConflict("Franquia mensal atingida. Combine o adicional antes de alterar o limite do projeto.")
         if not delivery or not site or site["state"] != "approved":
             raise TaskConflict("A manutenção exige entrega registrada e site aprovado.")
         self.conn.execute(

@@ -20,7 +20,7 @@ from typing import Any
 from . import __version__
 from .config import Settings
 from .local_installation import (
-    InstallationError, activate_pending_data, desktop_lock, installation_paths,
+    InstallationError, activate_pending_data, adopt_desktop_database, desktop_lock, installation_paths,
     runtime_config, sqlite_metadata,
 )
 
@@ -112,6 +112,8 @@ def _start_server(listener: socket.socket, frontend: Path, port: int, show_brows
 
     app = mount_frontend(create_app(), frontend)
     app.state.desktop_mode = True
+    app.state.web_drafts = show_browser
+    app.state.local_port = port
     paths = installation_paths()
     paths.logs.mkdir(parents=True, exist_ok=True)
     log = logging.getLogger("leadflow.launcher")
@@ -122,6 +124,8 @@ def _start_server(listener: socket.socket, frontend: Path, port: int, show_brows
     log.addHandler(handler)
     stop = threading.Event()
     try:
+        if os.name == "nt":
+            adopt_desktop_database(paths)
         config = runtime_config(paths)
         database = Path(Settings.load().db_path).resolve()
         try:

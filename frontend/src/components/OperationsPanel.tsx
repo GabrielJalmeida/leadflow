@@ -68,7 +68,7 @@ export function OperationsPanel({ leadKey, reviewed, autoOpen, openRequest, onOp
         setConversationText(''); setConversationAction('reply'); setPendingCopy('')
       }
       for (const key of [
-        ['lead-production', leadKey], ['production-pending'], ['operations-pending'], ['site-spec'],
+        ['portfolio'], ['project',leadKey], ['lead-production', leadKey], ['production-pending'], ['operations-pending'], ['site-spec'],
       ]) void client.invalidateQueries({ queryKey: key })
     },
   })

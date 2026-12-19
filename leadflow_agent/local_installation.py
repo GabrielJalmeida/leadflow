@@ -259,16 +259,35 @@ def create_backup(paths: InstallationPaths, database: Path, *, prefix: str = "le
     return copy_database(database, paths.backups / f"{prefix}-{stamp}-{suffix}.sqlite3")
 
 
+def adopt_desktop_database(paths: InstallationPaths) -> None:
+    """Adopt databases created by the older fixed-path Windows launchers once."""
+    if os.environ.get("LEADFLOW_DB", "").strip():
+        return
+    with _LOCK:
+        config = runtime_config(paths)
+        if config.get("desktop_database_adopted") or config.get("pending_data"):
+            return
+        legacy = [paths.root / name for name in
+                  ("operacao-147-nova.db", "operacao-146-7b3c.db", "producao.db")]
+        existing = [path for path in legacy if path.is_file() and path.stat().st_size]
+        if existing:
+            chosen = max(existing, key=lambda path: path.stat().st_mtime_ns)
+            sqlite_metadata(chosen)
+            config["database"] = str(chosen)
+        config["desktop_database_adopted"] = True
+        _save_config(paths, config)
+
+
 def schedule_data_change(paths: InstallationPaths, *, mode: str, path: str) -> None:
     if os.environ.get("LEADFLOW_DB", "").strip():
         raise InstallationError("O caminho do banco está definido pelo ambiente LEADFLOW_DB. Retire essa substituição para gerenciar a base pelo assistente.")
-    target = local_path(path)
-    if mode == "restore":
+    target = paths.database.parent if mode == "new" else local_path(path)
+    if mode in {"restore", "select"}:
         sqlite_metadata(target)
     elif mode == "move":
         if target.exists() and not target.is_dir():
             raise InstallationError("Escolha uma pasta para a cópia dos dados.")
-    else:
+    elif mode != "new":
         raise InstallationError("Operação de dados inválida.")
     with _LOCK:
         config = runtime_config(paths)
@@ -290,15 +309,28 @@ def activate_pending_data(paths: InstallationPaths, database: Path, *, max_schem
         pending = config.get("pending_data")
         if not pending or os.environ.get("LEADFLOW_DB", "").strip():
             return database
-        if not isinstance(pending, dict) or pending.get("mode") not in {"move", "restore"}:
+        if not isinstance(pending, dict) or pending.get("mode") not in {"move", "restore", "new", "select"}:
             raise InstallationError("O pedido pendente de dados está inválido.")
         target = local_path(pending.get("path", ""))
-        source, folder = (database, target) if pending["mode"] == "move" else (target, paths.database.parent)
-        if sqlite_metadata(source)["schema"] > max_schema:
-            raise InstallationError("A cópia foi criada em uma versão mais recente do LeadFlow.")
-        new_database = copy_database(source, folder / f"leadflow-{uuid4().hex[:10]}.sqlite3")
+        mode = pending["mode"]
+        if mode == "new":
+            from .storage import LeadStore
+            # A separate database retains templates, offer preferences and limits.
+            target.mkdir(parents=True, exist_ok=True)
+            new_database = target / f"leadflow-{uuid4().hex[:10]}.sqlite3"
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as old:
+                settings = old.execute("SELECT key,value_json FROM app_settings WHERE key NOT IN ('wa_usage','agency_paused')").fetchall()
+            with closing(LeadStore(str(new_database))) as fresh, fresh.conn:
+                fresh.conn.executemany("INSERT OR REPLACE INTO app_settings(key,value_json) VALUES(?,?)", settings)
+                fresh.conn.execute("INSERT OR REPLACE INTO app_settings(key,value_json) VALUES('agency_paused','true')")
+        else:
+            source, folder = (database, target) if mode == "move" else (target, paths.database.parent)
+            if sqlite_metadata(source)["schema"] > max_schema:
+                raise InstallationError("A base foi criada em uma versão mais recente do LeadFlow.")
+            new_database = source if mode == "select" else copy_database(source, folder / f"leadflow-{uuid4().hex[:10]}.sqlite3")
         config["previous_database"] = str(database)
         config["database"] = str(new_database)
+        config["desktop_database_adopted"] = True
         config.pop("pending_data")
         _save_config(paths, config)
         return new_database

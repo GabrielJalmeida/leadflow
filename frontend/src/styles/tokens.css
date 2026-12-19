@@ -1,0 +1,42 @@
+/* LeadFlow desktop and compact workspaces */
+:root {
+  color-scheme: dark;
+  font: 14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  color:var(--text);
+  background:var(--bg);
+  --bg:#131416;
+  --surface-0:#191a1d;
+  --surface-1:#1e2023;
+  --surface-2:#24262b;
+  --surface-3:#31343a;
+  --border:#32353a;
+  --border-strong:#4c5058;
+  --border-subtle:#2a2d32;
+  --text:#f1f2f4;
+  --text-2:#ced1d7;
+  --text-3:#a3a8b1;
+  --text-primary:var(--text);
+  --text-muted:var(--text-3);
+  --accent:#f8bc56;
+  --accent-2:#ffda91;
+  --accent-soft:#392d1c;
+  --action:#f5b54c;
+  --success:#6bd6ae;
+  --warning:#f4c275;
+  --danger:#ff949c;
+  --radius:5px;
+  --radius-lg:8px;
+  --shadow-shell:none;
+  --lf-field:#121315;
+  --lf-panel:var(--surface-0);
+  --lf-focus:#f8bc56;
+  --lf-glass:var(--surface-1);
+
+  --ink:#251a08;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-6:24px; --space-8:32px;
+  --paper:#fff;
+  --info:#8fc9ec;
+  --violet:#cebbff;
+  --danger-soft:#472630;
+  --success-soft:#18362d;
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type { WhatsAppPreferences } from '../lib/types'
@@ -13,6 +13,7 @@ export function WhatsAppSettings() {
 function WhatsAppEditor({ settings }: { settings: WhatsAppPreferences }) {
   const cache = useQueryClient()
   const [enabled, setEnabled] = useState(settings.enabled)
+  useEffect(() => setEnabled(settings.enabled), [settings.enabled, settings.configured])
   const [offer, setOffer] = useState(settings.offer)
   const [template, setTemplate] = useState(settings.template_name)
   const [language, setLanguage] = useState(settings.template_language)
@@ -30,7 +31,7 @@ function WhatsAppEditor({ settings }: { settings: WhatsAppPreferences }) {
   })
 
   return <section className="whatsapp-settings" aria-label="Panfleto e atendimento no WhatsApp">
-    <h3>Panfleto e atendimento no WhatsApp</h3>
+    <h3>Oferta e respostas automáticas</h3>
     <p className="settings-help">{settings.configured ? 'Credenciais configuradas neste LeadFlow' : 'WhatsApp Business ainda sem credenciais'}</p>
     <label className="field"><span>Panfleto da saudação (PNG ou JPEG, até 5 MB)</span>
       <input type="file" accept="image/png,image/jpeg" disabled={image.isPending} onChange={event => {
@@ -48,7 +49,7 @@ function WhatsAppEditor({ settings }: { settings: WhatsAppPreferences }) {
         onChange={event => setEnabled(event.target.checked)} /> Responder automaticamente às respostas dos leads vinculados</label>
       <div className="whatsapp-policy" role="note">
         <strong>Limites do atendimento automático</strong>
-        <p>O LeadFlow usa regras explícitas e o texto da oferta que você configurou; não é uma negociação livre por IA.</p>
+        <p>O agente usa a oferta cadastrada. Ative o Gemini em WhatsApp → Agente e oferta para interpretar o histórico e escolher a próxima pergunta.</p>
         <ul>
           <li>Pode informar a oferta cadastrada, reconhecer interesse e encaminhar uma objeção para análise.</li>
           <li>Preço diferente, escopo, prazo, hospedagem, pagamento, contrato e dúvidas fora das regras ficam para você responder.</li>
@@ -63,7 +64,7 @@ function WhatsAppEditor({ settings }: { settings: WhatsAppPreferences }) {
         <input maxLength={128} value={template} onChange={event => setTemplate(event.target.value)} placeholder="oferta_sites" />
       </label>
       <label className="field"><span>Idioma do modelo</span><input maxLength={8} value={language} onChange={event => setLanguage(event.target.value)} /></label>
-      <p className="settings-help">Para o primeiro envio com imagem, a Meta usa o texto do modelo aprovado. O texto acima de Mensagem padrão abre no WhatsApp Web.</p>
+      <p className="settings-help">Para o primeiro envio com imagem, a Meta usa o texto do modelo aprovado. A saudação de Configurações → Mensagem padrão abre no WhatsApp Web.</p>
       <button className="button button--quiet" type="button" onClick={() => save.mutate()}>Salvar atendimento do WhatsApp</button>
     </fieldset>
     {save.isSuccess && <p role="status">Configurações do WhatsApp salvas.</p>}

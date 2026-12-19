@@ -58,10 +58,10 @@ export function ReviewWorklist({ leads, loading, error, onSelect, onRetry }: Pro
       b.checks.length - a.checks.length)
 
   return <section className="results-surface commercial-worklist">
-    <header className="results-toolbar"><h2>Revisão de leads</h2></header>
-    <p className="worklist-guide">Clique em Revisar para conferir o site da empresa e iniciar o primeiro contato.</p>
+    <header className="results-toolbar review-header"><div><p className="eyebrow">Qualificação comercial</p><h2>Evidências dos leads</h2></div><span className="review-count">{visible.length} de {candidates.length} leads</span></header>
+    <p className="worklist-guide">Confirme a empresa, os canais de contato e a situação do site antes de preparar a abordagem.</p>
     <div className="worklist-toolbar">
-      <div aria-label="Filtrar revisão" role="group" className="worklist-filters">
+      <div aria-label="Filtrar evidências" role="group" className="worklist-filters review-tabs">
         <button type="button" className="button button--quiet" aria-pressed={!showReviewed} onClick={() => setShowReviewed(false)}>Pendentes ({candidates.length - reviewedCount})</button>
         <button type="button" className="button button--quiet" aria-pressed={showReviewed} onClick={() => setShowReviewed(true)}>Revisados ({reviewedCount})</button>
       </div>
@@ -78,14 +78,14 @@ export function ReviewWorklist({ leads, loading, error, onSelect, onRetry }: Pro
       </label>
     </div>
     {loading || error ? <WorklistState loading={loading} error={error} onRetry={onRetry} />
-      : visible.length ? <ul className="worklist-rows">
-        {visible.map(({ lead, checks }) => <li key={lead.lead_key} className="worklist-row">
+      : visible.length ? <ul className="worklist-rows review-rows">
+        {visible.map(({ lead, checks }) => <li key={lead.lead_key} className="worklist-row review-row">
           <button type="button" className="sales-pipeline__name" onClick={() => onSelect(lead, 'review')}>
             <strong>{lead.name}</strong><span>{commercialLocation(lead)}</span>
           </button>
-          <div className="worklist-detail">
+          <div className="worklist-detail review-detail">
             <LeadContactChannels lead={lead} />
-            <small>{stageLabel(lead.lifecycle?.status)}</small>
+            <small className="review-stage">{stageLabel(lead.lifecycle?.status)}</small>
             {lead.review?.note && <span>{lead.review.note}</span>}
             {!showReviewed && <span>{checks.length ? checks.join(' · ') : 'Conferir fontes antes de aceitar'}</span>}
           </div>

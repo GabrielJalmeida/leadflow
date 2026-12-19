@@ -3,7 +3,8 @@ from __future__ import annotations
 from .dedupe import LeadIdentityIndex, lead_key, merge_leads
 from .enrichment import enrich_lead_from_web
 from .filters import LeadFilterSpec, assess_filter
-from .models import IdentityStatus, Lead, ResearchReport, SearchGoal, utc_now_iso
+from .models import IdentityStatus, Lead, QueryPlan, ResearchReport, SearchGoal, WebsiteStatus, utc_now_iso
+from .validation import is_digital_contact_phone
 from .memory import LeadMemory
 from .planner import build_plan
 from .quality import assess_lead_quality, sanitize_lead_fields
@@ -84,6 +85,7 @@ class LeadResearchAgent:
         capture_replay: bool = False,
         excluded_lead_keys: set[str] | None = None,
         known_leads: LeadIdentityIndex | None = None,
+        agency_qualification_target: int | None = None,
     ) -> ResearchReport:
         started = utc_now_iso()
         replay_snapshot = build_replay_snapshot(
@@ -99,7 +101,14 @@ class LeadResearchAgent:
         ) if capture_replay else None
         cache_before = _cache_snapshot(self.web_search)
         controller = self.run_controller
-        plan = build_plan(goal, self.llm, max_queries=max_queries)
+        if agency_qualification_target is not None:
+            # No LLM planning call: save that budget for evidence investigation.
+            from .autopilot.agency_skills import discovery_angles
+            angles = discovery_angles(goal.segment)
+            angles.extend(build_plan(goal, None, max_queries=max_queries).queries)
+            plan = QueryPlan(queries=list(dict.fromkeys(angles))[:max_queries], rationale="Prospecção comercial por canais complementares", generated_by="agency")
+        else:
+            plan = build_plan(goal, self.llm, max_queries=max_queries)
         unique: dict[str, Lead] = {}
         discovered_identities = LeadIdentityIndex()
         existing_leads_skipped = 0
@@ -162,6 +171,13 @@ class LeadResearchAgent:
                 if len(unique) >= hard_candidate_cap:
                     break
                 remaining = max(1, qualified_target - preliminary_qualified)
+            elif agency_qualification_target is not None:
+                # A raw list full of businesses with sites or no contact is
+                # not enough. Keep exploring within the bounded discovery plan.
+                potential = sum(_agency_phone(item) and not item.website for item in unique.values())
+                if potential >= target_pool or len(unique) >= min(200,target_pool*3):
+                    break
+                remaining = max(1, target_pool - potential)
             else:
                 if len(unique) >= target_pool:
                     break
@@ -195,7 +211,7 @@ class LeadResearchAgent:
 
             if self.web_search is not None and not stop_after_query:
                 web_count = min(20, max(10, remaining * 2))
-                web_query = _build_web_discovery_query(query, goal)
+                web_query = _build_web_discovery_query(query, goal, commercial=agency_qualification_target is not None)
                 try:
                     hits = self.web_search.search_web(
                         web_query,
@@ -328,6 +344,9 @@ class LeadResearchAgent:
                 # with ``reverse=True``, accidentally prioritizing candidates
                 # that were *least* likely to survive the final profile filters.
                 ordered = order_for_investigation(leads, lead_filter)
+                if agency_qualification_target is not None:
+                    ordered = [lead for lead in ordered if not lead.website and not _agency_site_ready(lead)]
+                    ordered.sort(key=lambda lead: (_agency_phone(lead), bool(lead.socials), lead.identity_confidence, lead.score), reverse=True)
                 cap = len(ordered) if investigation_limit is None else max(0, int(investigation_limit))
                 if fulfill_quota and lead_filter is not None and lead_filter.active:
                     accepted_before_investigation = sum(
@@ -341,6 +360,16 @@ class LeadResearchAgent:
                         )
                 capture_selection(replay_snapshot, "investigation", ordered[:cap])
                 for index, lead in enumerate(ordered[:cap]):
+                    if agency_qualification_target is not None:
+                        if sum(_agency_site_ready(item) for item in leads) >= agency_qualification_target:
+                            break
+                        if (controller.budget.max_search_calls - controller.usage.search_calls < investigation_budget
+                                or controller.budget.max_llm_calls - controller.usage.llm_calls < 1):
+                            break
+                        try:
+                            controller.check_cancelled()
+                        except RunCancelled:
+                            break
                     controller.report_progress("investigation", completed=index, total=min(cap, len(ordered)))
                     try:
                         investigation = self.investigator.investigate(
@@ -542,6 +571,8 @@ class LeadResearchAgent:
 
         leads.sort(
             key=lambda item: (
+                agency_qualification_target is not None and _agency_site_ready(item),
+                agency_qualification_target is not None and _agency_phone(item) and not item.website,
                 bool(item.opportunity and item.opportunity.actionable),
                 item.score,
                 item.review_count if item.review_count is not None else -1,
@@ -559,7 +590,12 @@ class LeadResearchAgent:
         except RunCancelled:
             pass
 
-        if len(leads) < goal.limit and controller.stop_reason is None:
+        if agency_qualification_target is not None:
+            qualified = sum(_agency_site_ready(lead) for lead in leads)
+            if qualified < agency_qualification_target and controller.stop_reason is None:
+                controller.status = RunStatus.PARTIAL_RESULTS
+                controller.stop_reason = f"qualificação parcial: {qualified}/{agency_qualification_target} candidatos com evidência; {len(leads)} empresas pesquisadas"
+        elif len(leads) < goal.limit and controller.stop_reason is None:
             controller.status = RunStatus.PARTIAL_RESULTS
             controller.stop_reason = (
                 f"quantidade parcial: {len(leads)}/{goal.limit} leads elegíveis após descoberta, "
@@ -628,6 +664,20 @@ def _accepted_count(leads, lead_filter: LeadFilterSpec | None) -> int:
     return sum(1 for lead in leads if assess_filter(lead, lead_filter).accepted)
 
 
+def _agency_phone(lead: Lead) -> bool:
+    return bool(is_digital_contact_phone(lead.phone, country=lead.country)
+                or any(token in (url or "").lower() for url in lead.socials
+                       for token in ("wa.me/", "api.whatsapp.com/", "whatsapp.com/send")))
+
+
+def _agency_site_ready(lead: Lead) -> bool:
+    # Preview count only; director rechecks actual route, evidence, score and history.
+    return bool(_agency_phone(lead) and not lead.website
+                and lead.identity_status in {IdentityStatus.MATCHED, IdentityStatus.PROBABLE_MATCH}
+                and lead.website_status == WebsiteStatus.NOT_FOUND
+                and any(e.kind == "website_not_found" and e.target_field == "website" for e in lead.evidence))
+
+
 def _has_deferred_preliminary_filters(lead_filter: LeadFilterSpec | None) -> bool:
     if lead_filter is None or not lead_filter.active:
         return False
@@ -663,10 +713,14 @@ def _cache_snapshot(provider):
         return None
 
 
-def _build_web_discovery_query(query: str, goal: SearchGoal) -> str:
+def _build_web_discovery_query(query: str, goal: SearchGoal, *, commercial: bool = False) -> str:
     """Turn planner phrases into complementary retrieval strategies."""
     location = " ".join(part for part in (goal.city, goal.state) if part).strip()
     folded = query.casefold()
+    if commercial:
+        # Do not quote the whole segment + channel: search engines otherwise
+        # require that exact phrase. Keep the city and channel as separate terms.
+        return f'{query} "{goal.city}" {goal.state} telefone contato'.strip()
 
     if "instagram" in folded:
         return f'"{query}" "{location}" perfil Instagram contato'.strip()

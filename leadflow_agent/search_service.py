@@ -80,6 +80,7 @@ class SearchRequest:
     use_memory: bool = True
     exclude_existing_leads: bool = True
     raw_discovery: bool = False
+    agency_qualification_target: int | None = None
     filters: SearchFilters = field(default_factory=SearchFilters)
     features: SearchFeatures = field(default_factory=SearchFeatures)
     budgets: SearchBudgets = field(default_factory=SearchBudgets)
@@ -103,6 +104,8 @@ def validate_search_request(request: SearchRequest, settings: Settings | None = 
 
     if not 1 <= int(request.limit) <= 100:
         raise ValueError("limit deve ficar entre 1 e 100 no modo normal")
+    if request.agency_qualification_target is not None and not 1 <= request.agency_qualification_target <= request.limit:
+        raise ValueError("Meta de qualificação inválida")
     if not 1 <= int(request.max_queries) <= 20:
         raise ValueError("max_queries deve ficar entre 1 e 20")
     if request.profile not in PROFILES:
@@ -215,6 +218,7 @@ def execute_search(
     progress_callback: ProgressCallback | None = None,
     persist: bool = True,
     export_results: bool = False,
+    cycle_id: int | None = None,
 ) -> SearchExecution:
     """Application-layer entry point shared by desktop UI and HTTP API."""
 
@@ -331,7 +335,7 @@ def execute_search(
     if request.exclude_existing_leads:
         store = LeadStore(settings.db_path)
         try:
-            known_leads = store.identity_index()
+            known_leads = store.identity_index(retry_unqualified=request.agency_qualification_target is not None)
         finally:
             store.close()
 
@@ -364,6 +368,7 @@ def execute_search(
         fulfill_quota=request.fulfill_quota,
         capture_replay=features.capture_replay,
         known_leads=known_leads,
+        agency_qualification_target=request.agency_qualification_target,
     )
 
     csv_path: Path | None = None
@@ -377,7 +382,7 @@ def execute_search(
         controller.report_progress("saving")
         store = LeadStore(settings.db_path)
         try:
-            db_run_id = store.save_report(report)
+            db_run_id = store.save_report(report) if cycle_id is None else store.save_report(report, cycle_id=cycle_id)
             total_leads = store.count_leads()
         finally:
             store.close()

@@ -74,7 +74,7 @@ export type InstallationStatus = {
     problem: string | null
     env_override: boolean
     previous_database: string | null
-    pending: { mode: 'move' | 'restore'; path: string } | null
+    pending: { mode: 'move' | 'restore' | 'new' | 'select'; path: string } | null
     pending_error: string | null
     backups: Array<{ name: string; path: string }>
   }
@@ -304,6 +304,7 @@ export type FollowUpResponse = { items: FollowUpItem[]; count: number }
 export type LeadInteraction = { id: number; lead_key: string; occurred_at: string; kind: string; channel: string; outcome: string; note: string }
 export type InteractionResponse = { items: LeadInteraction[] }
 export type QueueItem = {
+  triage?: {score:number;reason:string} | null
   lead_key: string
   queued_at: string
   status: 'queued' | 'done' | 'ignored' | 'hidden'
@@ -311,7 +312,7 @@ export type QueueItem = {
   last_action_at?: string | null
   lead: LeadCard
 }
-export type QueueResponse = { items: QueueItem[]; count: number }
+export type QueueResponse = { items: QueueItem[]; count: number; usage?:{sent:number;reserved:number;limit:number} }
 
 
 export type LeadFlowSettings = {
@@ -401,6 +402,7 @@ export type LeadProduction = {
 }
 
 export type SiteSpecSettings = {
+  content?: string
   headline: string
   intro: string
   accent: string
@@ -431,7 +433,7 @@ export type OperationPayment = 'none' | 'awaiting_payment' | 'paid'
 type CommercialProposal = { offer_title: string; proposal_text: string; price: string; delivery_time: string }
 export type OperationAction =
   | { action: 'approve'; channel: OperationChannel; website_review: WebsiteReview; website_reference: string; whatsapp_authorized: boolean }
-  | { action: 'sent'; sent_verified: true }
+  | { action: 'sent'; sent_verified: true; message?:string }
   | { action: 'reply'; text: string }
   | { action: 'interest' | 'outgoing' | 'stop' | 'maintenance'; note: string }
   | { action: 'accept'; proposal_revision: number; amount_minor: number; reference: string }
@@ -462,4 +464,4 @@ export type WhatsAppThread = {
   configured: boolean; enabled: boolean; bound: boolean; paused: boolean; notice: string | null;
   flyer_status: 'queued' | 'sending' | 'sent' | 'failed' | 'uncertain' | 'cancelled' | null
 }
-export type CommercialApproach = { channel: OperationChannel; message: string; url: string | null }
+export type CommercialApproach = { channel: OperationChannel; message: string; url: string | null; mode?: "inspect_local"; local_state?: string }

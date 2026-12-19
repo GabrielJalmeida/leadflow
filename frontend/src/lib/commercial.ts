@@ -1,14 +1,9 @@
 import type { LeadCard, LifecycleStatus } from './types'
 
-const stageLabels: Record<LifecycleStatus, string> = {
-  new: 'Novo', queued: 'Na fila', contacted: 'Contatado', accepted: 'Aceito',
-  ignored: 'Ignorado', hidden: 'Escondido', awaiting_response: 'Aguardando resposta',
-  responded: 'Respondeu', proposal_sent: 'Proposta enviada', negotiating: 'Negociação',
-  won: 'Ganho', lost: 'Perdido',
-}
+import {stageOf} from './stages'
 
 export function stageLabel(stage?: LifecycleStatus) {
-  return stageLabels[stage ?? 'new']
+  return stageOf(stage??'new')
 }
 
 export function reviewChecks(lead: LeadCard): string[] {

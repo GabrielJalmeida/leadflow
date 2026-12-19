@@ -1,51 +1,99 @@
 import {
-  CalendarClockRegular, ClipboardTaskList16Regular, CompassNorthwestRegular, DataTrendingRegular, HistoryRegular,
+  SearchRegular, CalendarClockRegular, ChatRegular, FolderRegular, DataTrendingRegular,
   PeopleTeamRegular, SettingsRegular, SparkleRegular,
 } from '@fluentui/react-icons'
-import type { ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 
-export type View = 'autopilot' | 'metrics' | 'installation' | 'today' | 'review' | 'discover' | 'pipeline' | 'queue' | 'followups' | 'contacted' | 'ignored' | 'accepted' | 'hidden' | 'settings'
+import {sections,sectionOf,type View} from '../lib/navigation'
+export type {View} from '../lib/navigation'
 type Props = { view: View; onView: (view: View) => void }
 type Item = { id: View; label: string; icon: ReactNode }
 
 function LineIcon({ path }: { path: ReactNode }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
 }
-const groups: { label: string; items: Item[] }[] = [
-  { label: 'Workspace', items: [
-    { id: 'today', label: 'Hoje', icon: <CalendarClockRegular /> },
-    { id: 'discover', label: 'Descobrir', icon: <CompassNorthwestRegular /> },
-    { id: 'autopilot', label: 'Autopilot', icon: <SparkleRegular /> },
-    { id: 'metrics', label: 'Resultados', icon: <DataTrendingRegular /> },
-    { id: 'review', label: 'Revisão de leads', icon: <ClipboardTaskList16Regular /> },
-    { id: 'pipeline', label: 'Pipeline', icon: <DataTrendingRegular /> },
-    { id: 'queue', label: 'Fila de contato', icon: <LineIcon path={<><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></>} /> },
-    { id: 'followups', label: 'Follow-ups', icon: <LineIcon path={<><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></>} /> },
-  ] },
-  { label: 'Biblioteca', items: [
-    { id: 'accepted', label: 'Aceitos', icon: <PeopleTeamRegular /> },
-    { id: 'contacted', label: 'Contactados', icon: <HistoryRegular /> },
-    { id: 'ignored', label: 'Ignorados', icon: <LineIcon path={<><circle cx="12" cy="12" r="8"/><path d="m9 9 6 6m0-6-6 6"/></>} /> },
-    { id: 'hidden', label: 'Escondidos', icon: <LineIcon path={<><path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M6.2 6.6C4.2 8 3 10 2 12c2.3 4.2 5.6 6 10 6 1.6 0 3-.3 4.2-.9M10 6.2c.7-.1 1.3-.2 2-.2 4.4 0 7.7 2 10 6-.7 1.3-1.6 2.5-2.7 3.4"/></>} /> },
-  ] },
-]
+const icons=[CalendarClockRegular,SparkleRegular,PeopleTeamRegular,DataTrendingRegular,ChatRegular,FolderRegular,SettingsRegular]
+const items:Item[]=sections.map(([id,label],i)=>{const Icon=icons[i];return {id,label,icon:<Icon/>}})
+const groups=[{label:'Operação',items:items.slice(0,2)},{label:'LeadFlow Core',items:items.slice(2)}]
+
+export function SectionTabs({view,onView}:Props){
+  const tabs=Object.entries(sectionOf(view)[3])
+  return tabs.length>1?<nav className="section-tabs" aria-label="Seções">{tabs.map(([key,label])=><button key={key} aria-current={view===key?'page':undefined} onClick={()=>onView(key as View)}>{label}</button>)}</nav>:null
+}
 
 export function NavRail({ view, onView }: Props) {
+  const rail = useRef<HTMLElement>(null)
+  useEffect(()=>{
+    rail.current?.querySelector('[aria-current=page]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  },[view])
   function itemButton(item: Item) {
-    return <button key={item.id} type="button" className={`nav-item ${view === item.id ? 'is-active' : ''}`} aria-current={view === item.id ? 'page' : undefined} aria-label={item.label} title={item.label} onClick={() => onView(item.id)}>{item.icon}<span>{item.label}</span></button>
+    return <button key={item.id} type="button" className={`nav-item ${sectionOf(view)[0] === item.id ? 'is-active' : ''}`} aria-current={sectionOf(view)[0] === item.id ? 'page' : undefined} aria-label={item.label} title={item.label} onClick={() => onView(item.id)}>{item.icon}<span>{item.label}</span></button>
   }
   return (
-    <nav className="nav-rail" aria-label="Navegação principal">
+    <nav ref={rail} className="nav-rail" aria-label="Navegação principal">
       <div className="lf-brand">
         <div className="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" fill="none"><path d="M6 8v16h9M13 19l6-11h7l-6 11h6" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
         </div>
-        <div className="lf-brand-copy"><strong>LeadFlow<span>.</span></strong><small>Sales intelligence</small></div>
+        <div className="lf-brand-copy"><strong>LeadFlow<span>.</span></strong><small>Agência digital</small></div>
       </div>
       {groups.map(group => <div key={group.label} className="nav-rail__group"><div className="lf-nav-label">{group.label}</div>{group.items.map(itemButton)}</div>)}
       <div className="nav-rail__spacer" />
-      <div className="nav-rail__group lf-system-group"><div className="lf-nav-label">Sistema</div>{itemButton({id: 'settings', label: 'Configurações', icon: <SettingsRegular />})}{itemButton({id: 'installation', label: 'Instalação e backup', icon: <SettingsRegular />})}</div>
-      <div className="lf-local-mark"><span className="lf-local-mark__icon" aria-hidden="true"><LineIcon path={<><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8m-4-4v4"/></>} /></span><div><strong>Workspace local</strong><small>LeadFlow Alpha</small></div></div>
+      <div className="lf-local-mark"><span className="lf-local-mark__icon" aria-hidden="true"><LineIcon path={<><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8m-4-4v4"/></>} /></span><div><strong>Neste computador</strong><small>Dados locais</small></div></div>
     </nav>
   )
+}
+
+const destinations = groups.flatMap(section=>section.items.map(item=>({...item,group:section.label})))
+const fold = (value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+
+export function Jump({onView}:Pick<Props,'onView'>) {
+  const dialog=useRef<HTMLDialogElement>(null)
+  const [term,setTerm]=useState('')
+  const [index,setIndex]=useState(0)
+  const matches=destinations.filter(item=>fold(item.label+' '+item.group).includes(fold(term)))
+  function open(){
+    if(document.querySelector('dialog[open]')) return
+    setTerm('')
+    setIndex(0)
+    dialog.current?.showModal()
+    dialog.current?.querySelector('input')?.focus()
+  }
+  useEffect(()=>{
+    function shortcut(event:KeyboardEvent){
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!event.altKey){
+        event.preventDefault()
+        open()
+      }
+    }
+    document.addEventListener('keydown',shortcut)
+    return ()=>document.removeEventListener('keydown',shortcut)
+  },[])
+  useEffect(()=>{dialog.current?.querySelector('[data-active=true]')?.scrollIntoView({block:'nearest'})},[index,term])
+  function choose(id:View){
+    dialog.current?.close()
+    onView(id)
+  }
+  return <>
+    <button className="jump-trigger" type="button" onClick={open} aria-label="Ir para uma tela" title="Ir para uma tela (Ctrl+K)"><SearchRegular/><span>Ir para…</span><kbd>Ctrl K</kbd></button>
+    <dialog className="jump-dialog" ref={dialog} aria-label="Navegação rápida" onClick={event=>{if(event.target===dialog.current)dialog.current.close()}}>
+      <div className="jump-search"><SearchRegular/>
+        <input aria-label="Buscar tela" placeholder="Buscar uma tela" autoComplete="off" value={term}
+          onChange={event=>{setTerm(event.target.value);setIndex(0)}}
+          onKeyDown={event=>{
+            if(!matches.length)return
+            if(event.key==='Enter'){event.preventDefault();choose(matches[index].id)}
+            if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+              event.preventDefault()
+              setIndex((index+(event.key==='ArrowDown'?1:-1)+matches.length)%matches.length)
+            }
+          }}/>
+        <button onClick={()=>dialog.current?.close()}>Esc</button>
+      </div>
+      <div className="jump-items">
+        {!matches.length && <p>Nenhuma tela encontrada.</p>}
+        {matches.map((item,i)=><button key={item.id} data-active={i===index} onClick={()=>choose(item.id)}>{item.icon}{item.label}<small>{item.group}</small></button>)}
+      </div>
+    </dialog>
+  </>
 }

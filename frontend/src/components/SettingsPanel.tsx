@@ -25,7 +25,7 @@ const DEFAULT_SETTINGS: LeadFlowSettings = {
   prototype_prompt_template: 'CONSTRUA UM PROTÓTIPO FUNCIONAL DE WEBSITE responsivo para {{name}}, segmento {{segment}}. Gere uma interface real e navegável, com homepage, hero, serviços, prova social, galeria e contato. Use placeholders quando faltar informação e não invente fatos. O resultado deve ser uma base de demonstração para proposta comercial.\n\nDADOS DO LEAD:\n{{lead_context}}',
   text_ai: 'chatgpt', image_ai: 'chatgpt', prototype_ai: 'v0',
 }
-type Props = { health?: Health; value?: LeadFlowSettings; saving?: boolean; onSave: (value: LeadFlowSettings) => void }
+type Props = { onWhatsApp: () => void; health?: Health; value?: LeadFlowSettings; saving?: boolean; onSave: (value: LeadFlowSettings) => void }
 type SectionId = 'contact' | 'text' | 'image' | 'prototype' | 'reference' | 'versions' | 'integrations'
 type TemplateKey = 'contact_message_template' | 'site_text_prompt_template' | 'visual_prompt_template' | 'prototype_prompt_template'
 type ToolKey = 'text_ai' | 'image_ai' | 'prototype_ai'
@@ -83,7 +83,7 @@ function ToolPicker({ field, value, disabled, onChange }: { field: ToolKey; valu
   return <label className="ai-picker lf-tool-picker"><span>Ferramenta</span><span className="lf-tool-control"><span className={`lf-tool-mark lf-tool-mark--${value}`} aria-hidden="true">{MONOGRAM[value] || 'AI'}</span><select value={value} disabled={disabled} onChange={event => onChange(field, event.target.value)}>{TOOL_OPTIONS[field].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></span></label>
 }
 
-export function SettingsPanel({ health, value, saving, onSave }: Props) {
+export function SettingsPanel({ onWhatsApp, health, value, saving, onSave }: Props) {
   const versions = useQuery({ queryKey: ['template-versions'], queryFn: api.templateVersions, enabled: Boolean(value) })
   const [versionId, setVersionId] = useState('')
   const selectedVersion = versions.data?.versions.find(item => String(item.id) === versionId)
@@ -116,7 +116,7 @@ export function SettingsPanel({ health, value, saving, onSave }: Props) {
     document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
   }
   return <section className="settings-page">
-    <header className="settings-hero"><div><span className="settings-hero__eyebrow">Preferências de trabalho</span><h1>Configure seu fluxo comercial.</h1><p>Personalize as mensagens, os prompts e as ferramentas usadas na preparação de cada oportunidade.</p></div><div className="settings-hero__status"><span className={`settings-status__dot ${value ? '' : 'lf-dot-pending'}`} /><div><strong>{value ? 'Configuração local' : 'Aguardando API'}</strong><span>{value ? 'Sincronizada com o LeadFlow' : 'Preferências ainda não confirmadas'}</span></div></div></header>
+    <header className="settings-hero"><div><h1>Preferências comerciais</h1></div><div className="settings-hero__status"><span className={`settings-status__dot ${value ? '' : 'lf-dot-pending'}`} /><div><strong>{value ? 'Configuração local' : 'Aguardando API'}</strong><span>{value ? 'Sincronizada com o LeadFlow' : 'Preferências ainda não confirmadas'}</span></div></div></header>
     <div className="settings-layout">
       <aside className="settings-nav-card" aria-label="Seções de configurações"><div className="settings-nav-card__title">Seções</div>{SECTIONS.map(section => <button key={section.id} type="button" className={`settings-nav-item ${activeSection === section.id ? 'is-active' : ''}`} aria-current={activeSection === section.id ? 'location' : undefined} onClick={() => navigate(section.id)}><span className="settings-nav-item__number"><SectionIcon id={section.id} /></span><span><strong>{section.title}</strong><small>{section.hint}</small></span></button>)}<div className="settings-nav-card__tip"><strong>Dica</strong><span>Use as variáveis para adaptar a mensagem aos dados reais do lead.</span></div></aside>
       <div className="settings-content">
@@ -129,7 +129,7 @@ export function SettingsPanel({ health, value, saving, onSave }: Props) {
           {unknown.length > 0 && <p className="settings-help" role="status">Variáveis sem valor automático: {unknown.join(', ')}</p>}
           <details className="settings-prompt-preview"><summary>Prévia com exemplo</summary><pre>{renderTemplate(draft[editor.key], exampleFields)}</pre></details>
           <div className="settings-card__footer"><span>{draft[editor.key].length.toLocaleString('pt-BR')} / {editor.limit.toLocaleString('pt-BR')} caracteres</span><button className="button button--quiet" type="button" disabled={blocked} onClick={() => update(editor.key, DEFAULT_SETTINGS[editor.key])}>Restaurar padrão</button></div>
-          {editor.id === 'contact' && <WhatsAppSettings />}
+          {editor.id === 'contact' && <><button type="button" className="button button--quiet" onClick={onWhatsApp}>Conectar WhatsApp Business</button><WhatsAppSettings /></>}
         </section>})}
         <section id="settings-reference" className="settings-card settings-card--reference"><div className="settings-card__head"><div><span className="settings-card__index"><SectionIcon id="reference" /></span><div><p className="section-kicker">Referência rápida</p><h2>Variáveis disponíveis</h2><p>O LeadFlow substitui os comandos pelos dados do lead. Clique para copiar.</p></div></div><span className="settings-chip settings-chip--soft">6 variáveis</span></div><div className="variable-grid">{VARIABLES.map(([token, label, description]) => <button type="button" key={token} className="variable-card" onClick={() => void copyToken(token)} aria-label={`Copiar ${token}`}><div className="variable-card__top"><code>{token}</code><span>{copyStatus?.token === token ? (copyStatus.ok ? 'Copiado' : 'Não copiado') : 'Copiar'}</span></div><strong>{label}</strong><small>{description}</small></button>)}</div><p className="lf-copy-status" role="status">{copyStatus ? (copyStatus.ok ? `${copyStatus.token} copiado.` : 'Não foi possível copiar. Selecione a variável manualmente.') : ''}</p></section>
         <section id="settings-versions" className="settings-card">
@@ -158,6 +158,6 @@ export function SettingsPanel({ health, value, saving, onSave }: Props) {
         </section>
       </div>
     </div>
-    <div className="settings-savebar"><div><span className={`settings-savebar__dot ${dirty || !value ? 'is-dirty' : ''}`} /><div role="status"><strong>{saving ? 'Salvando…' : !value ? 'Aguardando configuração' : invalid ? 'Revise os campos' : dirty ? 'Alterações pendentes' : 'Tudo salvo'}</strong><span>{!value ? 'Conecte a API antes de editar.' : invalid ? 'Os prompts não podem ficar vazios.' : dirty ? 'Salve para aplicar as mudanças.' : 'Preferências confirmadas pelo LeadFlow.'}</span></div></div><div className="settings-savebar__actions"><button className="button button--quiet" type="button" disabled={blocked} onClick={() => setDraft({ ...DEFAULT_SETTINGS })}>Restaurar tudo</button><button className="button button--primary" type="button" disabled={blocked || !dirty || invalid} onClick={() => onSave(draft)}>{saving ? 'Salvando…' : 'Salvar configurações'}</button></div></div>
+    <div className="settings-savebar"><div><span className={`settings-savebar__dot ${dirty || !value ? 'is-dirty' : ''}`} /><div role="status"><strong>{saving ? 'Salvando…' : !value ? 'Aguardando configuração' : invalid ? 'Revise os campos' : dirty ? 'Alterações pendentes' : 'Tudo salvo'}</strong><span>{!value ? 'Conecte a API antes de editar.' : invalid ? 'Os prompts não podem ficar vazios.' : dirty ? 'Salve para aplicar as mudanças.' : 'Preferências confirmadas pelo LeadFlow.'}</span></div></div><div className="settings-savebar__actions"><button className="button button--primary" type="button" disabled={blocked || !dirty || invalid} onClick={() => onSave(draft)}>{saving ? 'Salvando…' : 'Salvar configurações'}</button></div></div>
   </section>
 }

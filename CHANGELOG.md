@@ -1,3 +1,191 @@
+### v14.12 — Publicação do código-fonte no GitHub · 19/12/2026
+
+- README atualizado na apresentação original; publicação limpa do fonte, testes e documentação atual.
+- Catálogo público com 20 pranchas ilustrativas originais no lugar das imagens de terceiros de pesquisa interna; critérios de aprovação preservados.
+- Sem arquivos de ambiente, dados de operação, credenciais, dependências instaladas ou builds.
+
+### v14.12 — Recuperação do atendimento WhatsApp local · 15/12/2026
+
+- Consulta exata por telefone/LID confirmado e reaproveitamento da rota comprovada por entrada recente da conversa vinculada.
+- Consulta falhada antes do envio: até três tentativas (30/90 s mínimos), sem intervenção imediata; divergência de identidade e entrega incerta não são repetidas automaticamente.
+- Estado lookup_hold separado de transferência humana: uma nova mensagem autorizada pode retomar o comercial; recusa, fechamento, retirada de autorização e pausa humana continuam respeitados.
+- Alertas antigos e novos com devolução explícita ao agente após contato manual e nova tentativa explícita de saudação comprovadamente não enviada. Painel de recuperação também para alerta visto.
+- SQLite 28, backup aditivo; histórico, sessão, token e configurações preservados. Pacote Python 0.2.0a9.
+
+### v14.11 — Qualidade independente, entrega indivisível e respostas escritas · 15/12/2026
+
+- Novo agente de Qualidade: duas chamadas Gemini separadas (produção e revisão multimodal), 20 referências em sete segmentos, capturas desktop/mobile e verificações técnicas. Veto obrigatório; seis tentativas por ciclo, alerta persistente e revisão manual preservando o histórico.
+- Estúdio com variações de layout e design, fotografia de abacates, produtos/diferenciais separados, validação de conteúdo e artefato. Prévia anterior aprovada pode orientar o rascunho privado de fechamento.
+- O comercial só envia a imagem aprovada junto do link Netlify HTTPS que serve o HTML correspondente. Falta de configuração, rejeição ou falha mantém a tarefa sem envio parcial; não repete entregas incertas.
+- Áudio recebido é transcrito; resposta exclusivamente textual. Não cita o responsável espontaneamente; identifica-o se perguntado.
+- SQLite 27, migração aditiva, código-fonte completo e interface compilada; nenhum segredo ou banco pessoal incluso. Versão Python 0.2.0a8.
+
+### v14.10 — Acompanhamento e demonstração Netlify · 15/12/2026
+
+- Pedido natural de prévia vira tarefa real; imagens continuam, incluindo quando a hospedagem falhar ou não estiver habilitada.
+- Acompanhamento único de conversa ativa e já respondida: 4 h comercial / 90 s laboratório. Respeita autorização, recusas, janela, expediente e pausas.
+- Integração da API REST Netlify com autorização única, limite mensal, verificação HTTPS dos bytes e registro de deployments. Se o HTTPS demorar, a imagem segue primeiro e o link é encaminhado depois de verificado, sem duplicação. Nada de domínio, checkout ou cobrança automática.
+- Prévia demonstrativa sem telefone real ou formulário, com noindex; status de produção no escritório e histórico da hospedagem no WhatsApp local. Site público por link, não protegido.
+- SQLite 26: migração aditiva e backup. Credenciais existentes mantidas. Testes externos reais ainda dependem da conta e sessão locais.
+
+### v14.9 — Qualidade dos agentes e atendimento · 15/12/2026
+
+- Skills autorais aplicadas à direção, pesquisa, análise, comercial, produção e integração, com critérios verificáveis.
+- Briefing estruturado por conversa, respostas contextuais via Gemini, reconhecimento de intenção de compra natural em texto/transcrição e regras de fallback.
+- Estúdio com seis perfis de design, imagens ilustrativas geradas para os ramos, produtos/serviços separados de diferenciais e validação de prévia estática.
+- Alertas de compra, transcrição indisponível, falhas de produção/consulta e entrega incerta persistidos no SQLite 25; visíveis globalmente e recuperáveis para registros anteriores. Reconciliação explícita do laboratório.
+- Voz: conversão local opcional para Opus e alternativa WAV como áudio normal; texto quando síntese falha antes do despacho; sem repetição automática de entrega incerta.
+- Sem alteração das permissões, credenciais, QR, ofertas ou limite de contatos. Validação automatizada, sem envio real nesta sessão.
+
+### v14.8 — Atendimento por áudio ativo por padrão · 15/12/2026
+
+- Transcrição e resposta por voz habilitadas automaticamente quando não existe preferência salva; não é necessário ativar manualmente em instalações novas ou atualizações sem preferência.
+- Desativação explícita é preservada. Mantidas as condições de conversa vinculada, chave Gemini, cota de atendimento, pausas e fallback de texto.
+- Interface e instruções atualizadas para informar o processamento pelo Gemini. Sem nova migração.
+
+### v14.8 — Reparo de respostas do agente · 15/12/2026
+
+- Corrige o caminho que gravava a entrada como recebida, porém não criava resposta quando o horário do WhatsApp estava mais de 60 segundos à frente do PC.
+- Para conversas já vinculadas, pequenos adiantamentos (até 15 minutos) são limitados ao horário de recebimento, inclusive em áudio e no desafio do laboratório. Entradas fora da janela são sinalizadas e excluídas da elegibilidade de envio. Nenhuma alteração no consentimento, expediente ou limite comercial.
+- Diagnósticos de ausência de resposta e pausas no laboratório. Seleção de áudio pela ordem de chegada, evitando que o histórico com horário errado impeça a nova transcrição.
+- Sem nova migração. Mensagens anteriores não são reenviadas nem reprocessadas automaticamente.
+
+### v14.8 — Reparo do laboratório WhatsApp · 15/12/2026
+
+- A consulta do número próprio de teste aceita a representação brasileira legada de um celular retornada pelo serviço e identificadores LID exclusivamente quando vinculados ao telefone cadastrado. Não altera a verificação dos números comerciais.
+- Novo fluxo **Iniciar pelo outro celular**: código individual recebido no número da conta conectada comprova a rota do teste e permite responder ao chat reconhecido, mesmo com falha de consulta direta.
+- Cancelamentos e entregas incertas exibem diagnóstico; o teste pode ser refeito quando não existe envio em andamento ou incerto. Respostas rápidas não cancelam a saudação de teste.
+- Teste isolado continua independente do expediente, sem consumo comercial. Sem alteração de esquema ou credenciais. Validação simulada e build; sem acesso a WhatsApp real.
+
+### v14.8 — Missão inteligente, voz e laboratório comercial · 15/12/2026
+
+- Comando natural com interpretação Gemini, JSON validado, diálogo de ajustes e fallback local para os exemplos relatados; nenhuma missão executada pelo interpretador.
+- Consultas comerciais sem frase exata envolvendo canal; continuidade da descoberta por candidatos com telefone/rota e sem site, reconsideração de registros novos não qualificados, preservação dos contatos anteriores e faixa configurável de 1 a 50 buscas (40 por padrão em missões novas).
+- Laboratório com número próprio separado de CRM, orçamento comercial e janela de expediente; acompanha preço, prévia e aceite simulado e mostra estado ao lado do botão.
+- Canal QR recebe áudio elegível e usa Gemini para transcrição e TTS; status por mensagem, fallback de texto e transferência quando transcrição indisponível. Áudio bruto transitório, configuração de compartilhamento explícita, cota de atendimento compartilhada, migração SQLite 24 com backup.
+- Testes automatizados e build frontend executados. Sem envio real, validação de credenciais, produção de executável Windows ou validação do navegador local. Leia RELATORIO_ATUALIZACAO_14_8.md.
+
+### v14.8 — Reparo de rendimento da qualificação · 14/12/2026
+
+- Missões automáticas de novos sites passam a interpretar a meta como quantidade de candidatos encaminhados, buscando até três vezes esse volume (máximo 100).
+- Priorização de empresas com rota de contato e sem site identificado; investigação de ausência com duas buscas bem-sucedidas, sem declarar ausência em caso de falha.
+- Orçamento explícito: 20 buscas por ciclo sugeridas no formulário, até 10 chamadas Gemini, sujeito às cotas e configurações existentes. Sem auditoria de sites já identificados nesse tipo de missão.
+- Contagem persistida dos encaminhamentos por ciclo; limite de encaminhamento e deduplicação preservados. Confirmações de contato e atendimento sem alterações.
+
+### v14.8 — Reparo de inicialização Windows
+
+- A verificação da sessão QR ocorre em segundo plano. Acesso negado ao perfil não impede a abertura do aplicativo.
+- Diagnóstico de acesso negado e opção explícita de vincular outra sessão, preservando o perfil antigo e mantendo a fila pausada.
+- Três testes de regressão exercitam inicialização com acesso negado, isolamento do conector e criação de perfil separado.
+
+## v14.8 · Estabilização · 14/12/2026
+
+- Banco selecionável e criação de base vazia com preservação de preferências e histórico separado; migração SQLite 23 com backup.
+- Restauração da sessão QR e dependências persistentes, pausa local persistida, tentativas limitadas de reconexão e diagnóstico do conector.
+- Triagem com orçamento dividido entre descoberta e investigação; confirmação somente acionável com conexão local pronta.
+- Correções de respostas rápidas durante o envio, rascunhos de missões pausadas, número indisponível e saudação comum a diferentes contatos autorizados.
+- Simulação de ponta a ponta com transportes fictícios. Consulte o relatório de estabilização.
+
+## v14.5
+
+Verificação de Node e dependências, preparação automática pelo botão de conexão e reparador para Windows.
+
+## v14.4 · 14/12/2026
+
+Confirmação individual no desktop, validação da conta, lead e saudação antes da fila, com bloqueio de confirmação duplicada.
+
+## v14.3 · Primeiro contato pelo conector QR
+
+Em **Conversas → WhatsApp local · QR → Primeiro contato automático**, os pedidos com autorização externa registrada para a conta vinculada usam o envio direto do conector. A mensagem específica da fila tem prioridade sobre a saudação das configurações. Use `{{name}}` e `{{city}}` para personalizar. A proteção contra saudação inicial idêntica, o limite de 4.000 caracteres, os horários e as pausas continuam ativos.
+
+Conecte o QR e registre as autorizações antes de iniciar a missão. Um rascunho já aberto não é reenviado pelo conector. A resposta ao pedido recebido pelo link da oferta mantém o texto comercial próprio. Nos demais casos, o WhatsApp Web abre o rascunho para envio manual. O aplicativo não simula teclas.
+
+## v14.2 · 14/12/2026
+
+Abertura de uma conversa por vez com saudação personalizada no desktop. Correspondência opcional do envio pelo QR, confirmação manual, pausa, controle de duplicatas e banco SQLite 22.
+
+## v14.1 · 14/12/2026
+
+- Faixa de fechamento em todas as áreas, contador no título, lista de aceites e acesso ao WhatsApp. Pendências registradas localmente continuam visíveis após reconexão ou reinício.
+
+## v14 · 0.2.0a4 · 14/12/2026
+
+- Primeiro contato com registros externos de autorização e opção de retirada. Migração aditiva para SQLite 21.
+- Atendimento local sem o limite de três mensagens, seleção opcional de ações pelo Gemini e acompanhamento de prévias.
+- Prévia privada em JPEG, revisão de serviços e criação de HTML no aceite. Aviso Assumir fechamentos no escritório. Pagamento e publicação independentes.
+- Inicializador para Windows. Veja [limites e instruções](LEADFLOW_PLANO_MESTRE_v14.md).
+
+## v13 · Em desenvolvimento · 14/12/2026
+
+- Escritório 3D integrado aos cinco papéis do LeadFlow, com câmera, qualidade ajustável, etiquetas interativas e retorno à sala 2D sem WebGL 2.
+- Triagem automática separada da permissão de contato. Pedido de proposta por link no canal local e aceite explícito para produção de site.
+- SQLite 20 e publicação experimental em subdomínio Netlify com verificação do conteúdo antes do pagamento. Validação externa pendente.
+
+## v12 · 0.2.0a3 · 13/12/2026
+
+- Atalho de WhatsApp local no escritório e aba em Conversas com QR, histórico paginado, limite, pausa e transferência ao operador.
+- Conector Node opcional com LocalAuth, comunicação privada por loopback e nova autorização imediatamente antes do envio.
+- SQLite 19 com migração aditiva, reserva diária, intervalo persistente, bloqueio por recusa e registro de envios sem confirmação.
+- Testes com cliente fictício e integração local entre processos. Nenhuma validação real de conta, entrega ou executável Windows. Alertas no relatório histórico da v12 (pacote local).
+
+## v11 · 0.2.0a2 · 13/12/2026
+
+### Implementado
+
+- Sete destinos e subabas, histórico de navegação, escritório isométrico grafite e âmbar, Kanban, pausa persistente e triagem com nota e evidência.
+- Assistente do WhatsApp com verificação da conexão salva, descoberta de números, diagnóstico local ou com Gemini e inscrição opcional por túnel confirmado.
+- Fila individual com rascunho, atalhos, registro explícito, teto diário e vínculo de atendimento. A simulação de conversa fica atrás de uma opção separada.
+- Testes locais, roteiro de navegador, inventário e fluxo de integração contínua.
+
+### Removido ou consolidado
+
+- Segundo menu OfficeNav, rótulos de navegação paralelos, formulário duplicado de busca no escritório, abertura de lote em várias abas e botões repetidos de alteração de etapa.
+- Pular deixou de arquivar, a barra de salvamento deixou de cobrir campos e as três tabelas com DDL repetido usam a definição principal.
+- Permanecem como recursos secundários a pesquisa avançada, a conferência de evidências, a configuração manual e a GUI histórica. O README anterior foi preservado como referência.
+
+## Operação da agência · v10 · 13/12/2026
+
+- Clientes e projetos, oferta versionada, evidências de conversa e aprovação de briefing.
+- Calendário semanal e cotas de pesquisa compartilhadas por dia UTC.
+- Perguntas contextuais opcionais, transferência para o operador e orientação de conexão por sessão.
+- Proposta assistida, gerador estático e pacote de entrega com integridade conferida.
+- Controle de mensalidades, despesas e franquia de manutenção. Pagamento e publicação manuais.
+- Migração local para SQLite 18. Preserve o backup do esquema anterior.
+
+## Renovação da interface · 13/12/2026
+
+- Tema grafite, navegação por área, controles compactos e filtros de pipeline alinhados.
+- Alternância persistente entre sala isométrica e lista da equipe.
+- Busca de telas pelo nome ou grupo com Ctrl+K, setas, Enter e Esc.
+- Ajustes na pesquisa, revisão, WhatsApp, Autopilot, resultados e configurações. Mantidas as operações da versão anterior.
+
+## Escritório isométrico · 13/12/2026
+
+- Escritório como tela inicial e CRM completo em Modo manual.
+- Cinco estações interativas com fichas, controles de movimento e visualização ampliada.
+- Criação de missão, indicadores, decisões por missão, atividade recente e atalhos de configuração.
+- Leitura local do estado de execução sem nova migração de dados ou mudança nas permissões de envio.
+
+## Central de agentes · 13/12/2026
+
+- Novo ponto de entrada com missão por comando estruturado ou formulário. Busca manual preservada.
+- Coordenador local com campanhas únicas ou diárias, limite de buscas por ciclo, histórico, pausa e encerramento.
+- Pesquisa, classificação por evidências, sugestão de primeiro contato e acesso ao atendimento existente.
+- Produção opcional de rascunho estático após interesse registrado, com revisão humana.
+- SQLite 17 com vínculo transacional entre ciclo e pesquisa. Sem alteração nas autorizações do WhatsApp.
+
+## F.10–F.12 — conexão, agente e conversas
+
+- Guia de conexão com botão para a Meta, atalho opcional por navegador e orientação junto aos campos e ao webhook.
+- Túnel temporário opcional com cloudflared e servidor isolado para o webhook.
+- Verificação automática ao salvar, token de verificação gerado localmente e suporte a endereço fixo externo.
+- Gemini opcional com histórico, ações comerciais delimitadas, limite diário e transferência ao operador.
+- Central de conversas vinculadas com busca, prévia, filtro de pendências e controle de pausa por lead.
+
+## WhatsApp Business — conexão no Windows
+
+- Adicionados cofre DPAPI, verificação do número na Graph API, gerador do token, montagem da URL de callback, inscrição opcional da conta e indicadores de eventos do webhook.
+
 ## Unreleased — F.09 operational clarity and results
 
 - Added a local Results view for recorded discovery, reviews, first contacts, replies, interest, accepted proposals, payments and publications.
@@ -7,6 +195,8 @@
 - Added an informational GitHub release check with package, checksum and release-note links; the app never downloads or installs an update itself.
 - Added a copy-safe local support diagnostic with runtime, database and provider setup status plus recovery guidance.
 - Updated the README to describe current capabilities, operational limits, build steps and the remaining roadmap.
+- Reworked Autopilot around worker state, prospect prioritization and operator-controlled processing; moved the synthetic diagnostic into technical details.
+- Refreshed lead review hierarchy, filtered counts and contact-ready cards using common CRM inbox and prospecting-queue patterns.
 
 ## Windows x64 refresh — F.04–F.08
 
@@ -337,3 +527,15 @@
 - Variáveis com descrição breve e cópia com um clique.
 - Seleção de IA visualmente separada por função.
 - Barra de salvamento persistente e restauração por seção.
+
+## 14.6 — Triagem no escritório
+
+Novas buscas com fila automática selecionam a investigação quando o Gemini está configurado. Confira a opção antes de iniciar. O comando rápido preserva o filtro de site ausente. Sem confirmação pendente, Primeiro contato mostra a última triagem concluída e o estado do QR. As contagens são históricas. Missões anteriores mantêm as opções originais. Nenhum envio é liberado por essa alteração.
+
+## 14.7 — Primeiro contato
+
+O escritório conta candidatos de buscas ativas. O cartão Comercial separa o estado da Meta do conector local. O aviso de primeiro contato mostra a base e o acesso ao QR quando não há empresa pendente. O formulário pede confirmação antes de iniciar uma busca com fila automática sem investigação por IA. Este pacote usa a base da edição Limpo 14.6 e preserva os dados existentes.
+
+## 14.8 — Reparo de abertura de conversa
+
+Preserva o vínculo QR quando também há credenciais Meta. O botão manual permite conferir conversa local sem duplicação; só prepara abordagem manual após cancelamento definitivo e transferência humana. Exibe estado atual do último primeiro contato e motivo de triagem no escritório.

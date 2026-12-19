@@ -56,6 +56,9 @@ function SiteSpecEditor({ spec, editable, onReload }: { spec: SiteSpec; editable
           <option value="about">Sobre a empresa</option><option value="services">Serviços</option><option value="portfolio">Portfólio</option>
         </select>
       </label>
+      <label className="field"><span>Conteúdo da seção · um parágrafo por linha</span>
+        <textarea rows={5} maxLength={1800} value={values.content||''} onChange={e=>change('content',e.target.value)}/>
+      </label>
       <label className="field"><span>Cor de destaque</span>
         <input type="color" value={values.accent} onChange={e => change('accent', e.target.value)} />
       </label>

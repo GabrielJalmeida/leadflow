@@ -74,6 +74,7 @@ type Props = {
 
 export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, onLifecycle, onEnqueue, onRestore, moving, section, settings }: Props) {
   const { launch, state: promptState } = usePromptLauncher()
+  const [simulate,setSimulate]=useState(section==='production')
   const [contact, setContact] = useState<ContactPreparation | null>(null)
   const [message, setMessage] = useState('')
   const [loadingContact, setLoadingContact] = useState(false)
@@ -92,7 +93,7 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, o
   const [savingInteraction, setSavingInteraction] = useState(false)
   const lifecycle = lead?.lifecycle?.status ?? 'new'
   const archived = lifecycle === 'ignored' || lifecycle === 'hidden'
-  const canQueue = lifecycle !== 'contacted' && !archived
+  const canQueue = ['new','accepted','queued'].includes(lifecycle) && !lead?.lifecycle?.last_contacted_at
   useEffect(() => {
     if (!section) return
     const target = document.getElementById(section === 'production-real' ? 'lead-production' : `lead-${section}`)
@@ -219,7 +220,7 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, o
       <details className="inspector-tools">
         <summary>Ferramentas do lead</summary>
         <nav className="inspector-jumps" aria-label="Seções do lead">
-        <a href="#lead-review">Revisão</a><a href="#lead-autopilot">Autopilot</a>{lead.lead_key && <><a href="#lead-operations" onClick={event => { event.preventDefault(); navigate('operations') }}>Conversa com cliente</a><a href="#lead-simulated-conversation">Simulação</a><a href="#lead-production">Produção</a></>}<a href="#lead-follow-up">Follow-up</a>
+        <a href="#lead-review">Revisão</a><a href="#lead-autopilot">Autopilot</a>{lead.lead_key && <><a href="#lead-operations" onClick={event => { event.preventDefault(); navigate('operations') }}>Conversa com cliente</a>{simulate&&<a href="#lead-simulated-conversation">Simulação</a>}<a href="#lead-production">Produção</a></>}<a href="#lead-follow-up">Follow-up</a>
         <a href="#lead-brief">Briefing e prévia</a><a href="#lead-proposal">Proposta</a>
         </nav>
       </details>
@@ -241,12 +242,7 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, o
           <span className="lifecycle-badge">{stageLabel(lifecycle)}</span>
           {archived && lead.archive && onRestore && <button className="button button--quiet" type="button" disabled={moving} title={`Etapa anterior: ${stageLabel(lead.archive.previous_status)}`} onClick={() => onRestore(lead)}>Restaurar etapa anterior</button>}
           {lead.lifecycle?.last_contacted_at && <small>Último contato registrado em {new Date(lead.lifecycle.last_contacted_at).toLocaleDateString('pt-BR')}</small>}
-          {onLifecycle && lead.lead_key && lifecycle !== 'contacted' && !archived && <button className="button button--quiet" type="button" disabled={moving} onClick={() => onLifecycle(lead, 'contacted')}>Marcar contactado</button>}
-          {onLifecycle && lead.lead_key && lifecycle !== 'accepted' && <button className="button button--quiet" type="button" disabled={moving} onClick={() => onLifecycle(lead, 'accepted')}>Aceitar</button>}
-          {onLifecycle && lead.lead_key && lifecycle !== 'ignored' && <button className="button button--quiet" type="button" disabled={moving} onClick={() => onLifecycle(lead, 'ignored')}>Ignorar</button>}
-          {onLifecycle && lead.lead_key && lifecycle !== 'hidden' && <button className="button button--quiet" type="button" disabled={moving} onClick={() => onLifecycle(lead, 'hidden')}>Esconder</button>}
-          {onLifecycle && lead.lead_key && !lead.archive && lifecycle !== 'new' && lifecycle !== 'queued' && <button className="button button--quiet button--restore" type="button" disabled={moving} onClick={() => onLifecycle(lead, 'new')}>Restaurar para novos</button>}
-          {onLifecycle && lead.lead_key && <select disabled={moving} className="lifecycle-select" value={lifecycle} onChange={(event) => onLifecycle(lead, event.target.value as LifecycleStatus)} aria-label="Etapa comercial"><option value="new">Novo</option><option value="queued">Na fila</option><option value="accepted">Aceito</option><option value="contacted">Contactado</option><option value="awaiting_response">Aguardando resposta</option><option value="responded">Respondeu</option><option value="proposal_sent">Proposta enviada</option><option value="negotiating">Negociando</option><option value="won">Ganho</option><option value="lost">Perdido</option><option value="ignored">Ignorado</option><option value="hidden">Escondido</option></select>}
+          {onLifecycle && lead.lead_key && <select disabled={moving} className="lifecycle-select" value={lifecycle} onChange={(event) => onLifecycle(lead, event.target.value as LifecycleStatus)} aria-label="Etapa comercial"><option value="new">Novo</option>{lifecycle==='queued'&&<option value="queued">Na fila</option>}<option value="accepted">Aceito</option><option value="contacted">Contatado</option><option value="awaiting_response">Aguardando resposta</option><option value="responded">Respondeu</option><option value="proposal_sent">Proposta enviada</option><option value="negotiating">Negociando</option><option value="won">Ganho</option><option value="lost">Perdido</option><option value="ignored">Ignorado</option><option value="hidden">Escondido</option></select>}
         </div>
         <div className="contact-lines">
           <div><PhoneRegular /><span>{lead.contact?.phone || 'Sem celular'}</span></div>
@@ -273,14 +269,14 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, o
             </div>
             <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={7} aria-label="Mensagem de contato" />
             <div className="composer-actions">
-              <button className="button button--primary" type="button" disabled={contact.channel === 'none'} onClick={openPrimary}>
+              {!canQueue&&<button className="button button--primary" type="button" disabled={contact.channel === 'none'} onClick={openPrimary}>
                 <ArrowUpRightRegular /> {contact.channel === 'instagram' ? 'Abrir Instagram' : 'Abrir WhatsApp'}
-              </button>
+              </button>}
               <button className="button button--quiet" type="button" onClick={copyMessage}>
                 {copied ? <CheckmarkCircleRegular /> : <ClipboardRegular />}{copied ? 'Copiado' : 'Copiar'}
               </button>
               {onEnqueue && canQueue && lead.lead_key && (
-                <button className="button button--quiet" type="button" onClick={() => onEnqueue(lead, message)}>Adicionar à fila</button>
+                <button className="button button--quiet" type="button" onClick={() => onEnqueue(lead, message)}>Continuar na fila</button>
               )}
             </div>
           </div>
@@ -310,14 +306,15 @@ export function LeadInspector({ lead, onClose, onLeadUpdated, onStartWhatsApp, o
       <LeadReviewPanel lead={lead} onSave={onLeadUpdated} onContinue={() => navigate('operations')} />
       {lead.lead_key && <>
         <AutomationPanel key={lead.lead_key} lead={lead} />
-        <ConversationPanel key={`conversation-${lead.lead_key}`} leadKey={lead.lead_key} />
+        <label className="simulation-toggle"><input type="checkbox" checked={simulate} onChange={e=>setSimulate(e.target.checked)}/> Modo teste · conversa fictícia e produção simulada</label>
+        {simulate&&<ConversationPanel key={`conversation-${lead.lead_key}`} leadKey={lead.lead_key} />}
         <OperationsPanel key={`operations-${lead.lead_key}`} leadKey={lead.lead_key}
           onStartWhatsApp={() => onStartWhatsApp(lead)}
           reviewed={lead.review?.status === 'reviewed'} autoOpen={section === 'operations'}
           openRequest={visit && ['operations', 'accept', 'payment', 'delivery'].includes(visit.target) ? visit.number : undefined}
           onLeadChanged={next => { onLeadUpdated(next); setHistoryVersion(version => version + 1) }}
           onOpenProduction={() => navigate('production-real')} />
-        <ProductionPanel leadKey={lead.lead_key} initialMode={section === 'production-real' ? 'real' : 'simulation'}
+        <ProductionPanel key={String(simulate)} leadKey={lead.lead_key} initialMode={simulate?'simulation':'real'}
           autoOpen={section === 'production' || section === 'production-real'}
           realRequest={visit?.target === 'production-real' ? visit.number : undefined} />
       </>}

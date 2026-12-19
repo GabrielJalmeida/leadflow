@@ -51,20 +51,23 @@ class SiteSpecStore:
 
     def save(self, job_id, expected_revision, settings):
         with self.tasks.transaction():
-            current = self.view(job_id)
-            job = self.production.detail(job_id)
-            self.production._active_lead(job["lead_key"], job["mode"])
-            if not current["editable"]:
-                raise TaskConflict("A especificação fica protegida enquanto o material estiver em revisão ou aprovado.")
-            if current["revision"] != expected_revision:
-                if current["revision"] == expected_revision + 1 and current["settings"] == settings:
-                    return current
-                raise TaskConflict("A especificação mudou em outra janela. Atualize antes de salvar.")
-            self.conn.execute(
-                "INSERT INTO site_specs(request_id,revision,settings_json,updated_at) VALUES(?,?,?,?)",
-                (job_id, expected_revision + 1, json.dumps(settings, ensure_ascii=False), stamp(self.tasks.clock())),
-            )
-            return self.view(job_id)
+            return self._save(job_id, expected_revision, settings)
+
+    def _save(self, job_id, expected_revision, settings):
+        current = self.view(job_id)
+        job = self.production.detail(job_id)
+        self.production._active_lead(job["lead_key"], job["mode"])
+        if not current["editable"]:
+            raise TaskConflict("A especificação fica protegida enquanto o material estiver em revisão ou aprovado.")
+        if current["revision"] != expected_revision:
+            if current["revision"] == expected_revision + 1 and current["settings"] == settings:
+                return current
+            raise TaskConflict("A especificação mudou em outra janela. Atualize antes de salvar.")
+        self.conn.execute(
+            "INSERT INTO site_specs(request_id,revision,settings_json,updated_at) VALUES(?,?,?,?)",
+            (job_id, expected_revision + 1, json.dumps(settings, ensure_ascii=False), stamp(self.tasks.clock())),
+        )
+        return self.view(job_id)
 
     def export_draft(self, job_id):
         job = self.production.detail(job_id)
@@ -95,7 +98,9 @@ def _content(spec):
     wording = {"about": "Informações sobre a empresa a confirmar.",
                "services": "Descrição dos serviços a confirmar.", "portfolio": "Seleção de trabalhos a confirmar."}
     section = spec["settings"]["section"]
-    return f'<section id="conteudo"><h2>{SECTIONS[section]}</h2><p>{wording[section]}</p></section>'
+    copy = spec["settings"].get("content") or wording[section]
+    blocks = "".join(f"<p>{escape(line)}</p>" for line in copy.splitlines() if line.strip())
+    return f'<section id="conteudo"><h2>{SECTIONS[section]}</h2>{blocks}</section>'
 
 
 def render_draft(spec):
@@ -106,6 +111,7 @@ def render_draft(spec):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>{headline}</title>
+<meta name="description" content="{escape(spec['settings']['intro'][:160] or spec['business']['name'])}">
 <style>
 *{{box-sizing:border-box}}
 body{{margin:0;background:#f7f7fb;color:#161622;font:16px/1.6 system-ui,sans-serif}}
@@ -114,6 +120,7 @@ main{{max-width:1080px;margin:auto;padding:clamp(1rem,4vw,3rem)}}
 .hero h1{{font-size:clamp(2rem,7vw,5rem);line-height:1.05;margin:.45em 0}}
 .hero p{{max-width:60ch}}
 .cta{{display:inline-block;background:#fff;color:#1c1c2b;padding:.75rem 1.2rem;border-radius:.5rem;font-weight:650}}
+section p{{overflow-wrap:anywhere;border-left:3px solid {accent};padding-left:1rem}}
 section{{background:#fff;border-radius:1rem;padding:clamp(1rem,4vw,2.8rem);margin-top:1.2rem}}
 footer{{padding:1rem 0;color:#39394d}}
 </style></head><body><main>{_hero(spec)}{_content(spec)}

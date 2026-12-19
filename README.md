@@ -13,9 +13,9 @@
 ![Architecture](https://img.shields.io/badge/architecture-local--first-informational)
 ![BYOK](https://img.shields.io/badge/providers-BYOK-blueviolet)
 
-**Current version:** `v0.2.0-alpha.1` (`0.2.0a1` package version)
+**Current version:** `v0.2.0-alpha.9 / LeadFlow v14.12` (`0.2.0a9` package version)
 
-**Current focus:** desktop alpha for evidence-based prospecting, safer assisted sales and observable outcomes
+**Current focus:** local agent-driven digital agency, evidence-based prospecting, WhatsApp recovery and quality-gated site previews
 
 </div>
 
@@ -41,7 +41,7 @@
 - [Runtime safety](#runtime-safety)
 - [Providers](#providers)
 - [Security model](#security-model)
-- [Testing](#testing)
+- [Validation and build](#validation-and-build)
 - [Roadmap](#roadmap)
 - [Product direction](#product-direction)
 
@@ -51,7 +51,7 @@
 
 LeadFlow is an open-source **lead research, qualification and opportunity intelligence application** designed to find real businesses, investigate them, verify evidence, audit their digital presence and explain **why a company may be a strong commercial opportunity**.
 
-It has now expanded beyond discovery into a local-first sales workflow: persistent lead lifecycle, contact queue, batch queueing, follow-ups, sales pipeline, reusable prompts and AI-assisted preparation of site concepts, visual concepts and prototypes.
+It has expanded into a local-first, agent-driven digital agency: mission planning, evidence-based qualification, authorized WhatsApp contact, contextual negotiation, prototype production, independent visual review, verified preview delivery and explicit human handoff at purchase intent. The existing CRM and manual tools remain available as LeadFlow Core.
 
 It is not a static lead database and it does not assume that one search result equals one company.
 
@@ -78,9 +78,11 @@ Rank + explain + persist
   ↓
 Manage lead lifecycle
   ↓
-Queue contacts + follow-ups + sales stages
+Queue authorized contacts + contextual follow-ups
   ↓
-Prepare proposals / concepts with AI
+Produce responsive preview + independent quality veto
+  ↓
+Verified image + Netlify link → purchase intent → human handoff
 ```
 
 The project started from a practical problem: manually prospecting local businesses for web-development services one by one. The current product is therefore optimized first for **the operator who needs to find, contact and follow up with many potential clients without repeating the same manual work every day**.
@@ -93,31 +95,36 @@ If LeadFlow is unsure whether a website, phone number or social profile really b
 
 ## Current product focus
 
-The desktop alpha covers the daily prospecting workflow, from identifying businesses to preparing the next sales action. The Windows x64 build has been run successfully by the project owner.
+The desktop alpha is organized around the **Hoje / Escritório** agent workspace. LeadFlow Core remains available for manual work and troubleshooting.
+
+![LeadFlow agent office — demonstration](docs/escritorio-3d.png)
 
 | Workspace | What it does |
 |---|---|
-| **Descobrir** | Searches by segment and region, with live progress, reviewable evidence and partial results. |
-| **Revisar and Pipeline** | Qualifies leads and tracks their sales stage, with reversible actions and interaction history. |
-| **Hoje and follow-ups** | Surfaces upcoming and overdue sales actions. |
-| **Proposals and prototypes** | Stores briefs, proposals and preview links. Opens the selected AI with a prepared prompt. |
-| **Autopilot** | Evaluates saved research with a separate evidence-based commercial score, exposes missing evidence, and prepares durable drafts; single-lead Gemini access is explicitly opt-in. |
-| **Results** | Summarizes locally recorded discovery, review, contact, reply, interest, payment and publication activity. |
-| **Installation and backup** | Shows the installed version, checks public Windows releases, provides manual download links and creates a copy-safe support diagnostic. |
+| **Hoje / Escritório** | 3D, 2D and list views of real task state, persistent attention alerts, pending work and purchase intent. |
+| **Piloto automático** | Natural-language mission planning, scheduled research, qualification and queue automation. |
+| **LeadFlow Core / Leads** | Evidence, lead lifecycle, contact queue and manual controls. |
+| **Pipeline / Clientes** | Sales stages, briefings, orders and delivery work. |
+| **Conversas** | Official Meta Cloud API, optional experimental WhatsApp QR connector, linked conversations, test laboratory and contact recovery. |
+| **Produção / Qualidade** | Contextual site preview generation, desktop/mobile checks, independent visual approval and verified Netlify link plus image. |
+| **Configurações** | Provider credentials, templates, offer, database selection and backups. |
 
-LeadFlow can prepare WhatsApp messages and queue contacts for review. The operator sends the message and records the outcome.
+Agent Office 3D is adapted from [Vitor Menoli's open-source project](https://github.com/vitormenoli/agent-office-3d) under its [MIT license](frontend/src/agent-office/LICENSE).
+
+---
 
 ## Latest improvements
 
-This update focuses on five operational improvements:
+This update consolidates the v14 series and especially v14.12:
 
-1. **Clearer daily starting point:** Hoje directs the operator to review existing leads or search for new ones and puts current WhatsApp, payment and production work in one place.
-2. **Safer WhatsApp handoff:** the first message is sent by the operator and must be explicitly confirmed in LeadFlow. The configured agent handles only the bounded response cases in its rules. Unclear requests, changes to price or scope, delivery dates, hosting, contracts and payment decisions remain with the operator; a refusal or request for a person pauses the automated flow.
-3. **Results dashboard:** the new Resultados view summarizes events explicitly recorded in LeadFlow. Its percentages compare stage volumes in the same time window; they are directional volume comparisons, not conversion rates for a tracked cohort. Prepared messages are not counted as sent until confirmed.
-4. **Manual release check:** Instalação e backup can check public GitHub releases and open the Windows ZIP, checksum and release notes. It does not download, install or replace the running app.
-5. **Copy-safe diagnostics and support recovery:** the local diagnostic reports version, basic runtime/database status, configured-provider flags and recovery steps. It excludes lead names, message content, local paths and API keys.
+1. **WhatsApp recovery:** a proven pre-dispatch lookup failure is retried up to three times with minimum waits of 30 and 90 seconds. Exact phone/LID mapping and recent proven inbound routes are supported. Uncertain delivery or mismatched identity is never retried automatically.
+2. **Return to the agent:** a valid inbound message can recover a lookup-held conversation. After an authorized manual contact, use **Devolver atendimento ao agente**. Explicit human takeover, refusal, withdrawn consent and purchase intent remain protected.
+3. **Quality agent:** independent Gemini producer and reviewer calls, 20 visual references across seven segments, desktop/mobile render checks, seven scored dimensions (each ≥85, mean ≥90), six attempts per cycle. No preview is released without approval.
+4. **Verified preview delivery:** the approved screenshot and HTTPS Netlify link are delivered together only after checking the exact approved HTML. Hosting setup is required. Definitive publication and payments are separate.
+5. **Better sales conversation:** contextual Gemini replies, structured briefing, follow-up tasks, voice transcription by default when not explicitly disabled and written replies. Purchase intent and failed transcription/production/delivery generate persistent visible alerts.
+6. **Agent operation:** a natural-language mission command, broader qualification, agent office and isolated second-number test laboratory. SQLite schema 28 migrates with backup and preserves credentials and session data.
 
-The conversion dashboard depends on the operator confirming real actions and recording outcomes. It describes recorded activity and should not be interpreted as proof that a customer received a message, paid, or published a site unless that event was confirmed in the app.
+See [CHANGELOG.md](CHANGELOG.md), the [master plan](LEADFLOW_PLANO_MESTRE_v14.md) and [v14.12 test report](RELATORIO_TESTES_V14_12.md).
 
 ---
 
@@ -142,7 +149,7 @@ Traditional lead scrapers often optimize for quantity. LeadFlow is being built a
 
 ## Project status
 
-LeadFlow is a **local-first alpha** with a React workspace, a local FastAPI application and a Windows desktop build. The development source includes F.01–F.08 plus the current operational improvements described above. It supports assisted lead review, sales and delivery; persistent simulated conversations; the WhatsApp Cloud API connector; and a local site workbench. The project owner confirmed that the previous portable Windows executable is functional. This source update needs a fresh Windows package before it can be called a verified executable release. Live WhatsApp use still depends on the operator's Meta account, phone, webhook and business configuration.
+LeadFlow is a **local-first alpha** with a React/TypeScript workspace, local FastAPI API and Windows packaging workflow. The current source is v14.12 (Python package 0.2.0a9), including the agent office, local QR and official Cloud API integration, authorized contact automation, sales agent, quality review and Netlify preview delivery. The latest test report covers simulated transport and provider scenarios; it does not verify the user's live WhatsApp, Gemini or Netlify credentials or a newly built Windows executable.
 
 The validation work exists to answer two separate questions:
 
@@ -192,81 +199,64 @@ A request for 10 leads is treated as a real fulfillment target, but the applicat
 | Proposals, briefs and previews in SQLite | ✅ |
 | Windows x64 portable build | ✅ |
 | Windows credential vault, backup and restore | ✅ |
-| Durable draft-only Autopilot | ✅ Development slice |
-| Automated response detection | 🕒 Later |
+| Mission-driven Autopilot and durable tasks | ✅ |
+| Linked WhatsApp response detection and contextual replies | ✅ Configurable |
 | Cloud accounts / login | 🕒 Later |
 | Billing / subscriptions | 🕒 Later |
-| Automated outreach | 🕒 Later / controlled |
+| Authorized local first-contact queue | ✅ Experimental QR / opt-in |
+| Voice transcription → written reply | ✅ Local QR, Gemini |
+| Independent quality gate + image / verified URL | ✅ Netlify configuration required |
+| Agent office + purchase intent alerts | ✅ |
 
 ---
 
 ## Autopilot (development preview)
 
-1. Open a saved lead with a reviewed, matched/probable identity, no previous contact and an eligible stage.
-2. In **Autopilot · Rascunho IA**, choose simulation, create a draft task and resume the globally paused worker.
-3. Review the saved draft, task events and invocation usage; copy it manually when appropriate. Recent tasks also appear in **Hoje**.
-4. Real Gemini access is separately opt-in. The configured BYOK model is pinned to each task, and a persistent daily reservation limit applies only to Autopilot. Null usage/cost means unknown, not zero; a provider key may incur charges according to its plan.
-
-The model selects a bounded angle/style from non-identifying categorical facts; Python validates the choice and renders from the versioned BRL catalog (R$ 99 creation / R$ 49 monthly). The draft worker saves drafts locally and runs only while the local API is running. Lifecycle updates during assisted operation depend on the operator’s manual confirmations.
-
-Schema 15 adds assisted orders and delivery records and separates real production from simulation. Existing production jobs migrate as simulations. LeadFlow backs up existing databases before migration. To return to an older executable, restore its pre-migration backup and retain a separate copy of the newer database.
-
----
+1. Configure a search provider (Tavily or Brave) and Gemini in **Configurações → Provedores e backup**.
+2. In **Piloto automático**, enter a mission such as “Buscar 10 oficinas mecânicas em Fortaleza/CE, sem site e com WhatsApp”. Review the interpreted fields, then start the mission.
+3. Agents investigate and qualify candidates, queue eligible contacts and track activity. Approve first contact only where the business previously agreed to receive the offer, or import valid authorizations.
+4. Connect **Conversas → WhatsApp local · QR**, resume agents and the local queue. The official Cloud API remains a separate configuration.
+5. After interest, the commercial agent prepares a brief, produces a preview and waits for quality approval and verified hosting. Purchase intent appears in the global attention banner; the operator handles closing/payment.
 
 ### Commercial prospecting (F.03)
 
-Open **Autopilot** in the navigation (or **Abrir no Autopilot** on completed research). Choose a saved run, inspect the separate commercial score and its evidence coverage, and save the evaluation. Unknown signals earn no points; the existing lead score remains unchanged. Manual observations require a source reference and are attributed to the operator. No new search or AI quota is consumed.
-
-Use **Testar simulação** to exercise the real task/worker/persistence path in an isolated temporary database, with synthetic data and no network. For real saved leads, review identity and commercial eligibility, select up to twenty eligible leads with current saved assessments, then create simulation drafts and resume the worker. No contact is sent, no stage is changed, and real Gemini is not used by the batch action.
+The historical F.03 saved-assessment and draft-only paths remain available. Current missions automate investigation and eligibility checks, avoid duplicate contacts and expose rejection reasons rather than fabricating results. The search target is a goal, not a guarantee.
 
 ### Simulated conversations (F.04)
 
-In a saved lead, open **Autopilot · Conversa simulada** and enter a sample reply. LeadFlow keeps a local history and classifies explicit Portuguese replies, including questions about price, interest, objections, postponement, refusal and opt-outs. Ambiguous messages and terms outside the catalog go to review.
-
-Follow-up and preliminary proposal drafts require registered interest. The simulator uses the catalog prices and leaves scope and delivery terms for confirmation. A refusal or opt-out closes the simulation. The conversation stays separate from real lead history and requires neither a provider key nor the draft worker.
+Saved-lead simulation remains isolated. In the local QR laboratory, use a second number you own to test price questions, preview requests, voice transcription and purchase intent without affecting real leads, payments or publication. Test modes and real WhatsApp are distinct.
 
 ### Human Gateway (F.05)
 
-1. Register interest in the simulated conversation and save an objective and scope in **Briefing e prévia**.
-2. In **Produção**, prepare a concept package. Extract it and take its prompt, brief and skill to your production tool. Import the resulting PNG, then approve it or request adjustments.
-3. After approving the concept, confirm a simulated sale and prepare the website package. This package includes the approved concept. Import a static site ZIP with `index.html` at the root.
-4. Use **Hoje → Produção assistida · Pendências** to reopen unfinished work. Each submission and its review are kept by version.
-
-The flow uses the existing lead and briefing. It stores bounded PNGs and ZIPs in the backed-up local database. Downloads are attachments for manual review. The production tool is opened manually. The workbench below provides a local check of the `index.html` submitted for review.
+The original manual production and review tools remain available under Core. In the current automated flow, explicit purchase intent is recorded before attempting a reply, the conversation is handed to the operator and the global banner highlights the sale. A customer request for a person, refusal, and unresolved issues also stop or transfer automation. The agent does not charge a customer or purchase domains.
 
 ### Site workbench (F.06)
 
-In the **Site estático** card, open **Abrir especificação do site** to save the headline, introduction, main section and accent color. The SiteSpec references the saved brief and approved concept and accompanies the production package. You can also download a reusable, static draft generated from the specification.
-
-Use **Revisar site vN** after importing a ZIP. The desktop and mobile previews render a static projection of its root `index.html`, including supported local styles and images. The report checks title, language, viewport, H1, image alt attributes and missing local files. Scripts, forms and external links are inactive in the preview. Review any interaction or behavior separately before a future release.
+Manual concept PNG and static ZIP review remains available. The automated preview uses structured site content, segment-specific layouts and illustrative assets; technical checks and an independent multimodal reviewer must approve the exact rendered artifact. [Quality skill and references](docs/REFERENCIAS_QUALIDADE.md). A maximum of six attempts is allowed per quality cycle; rejections remain visible. Configure Netlify in **Conversas → WhatsApp local · QR → Prévia online**. Only a verified HTTPS URL and matching approved image are released together. Preview sites are public by link, not access-controlled.
 
 ### Assisted commercial operation (F.07)
 
-1. Start from **Hoje → Revisar leads → Revisar**. The centered review window includes a Google search for the company. Select **Não encontrei site · Avançar** to continue or **Tem site · Ignorar** to exclude an existing website from this prospecting flow.
-2. Select **Iniciar no WhatsApp**. A new WhatsApp tab opens with the contact and configured greeting. Review and send the message yourself, then return to LeadFlow and confirm that it was sent. The app does not count a prepared message as a sent contact.
-3. Resume the lead in **Hoje → Conversas com clientes**. With WhatsApp Business connected, the LeadFlow records incoming replies automatically and handles clear price, interest and objection messages. When the integration is offline, paste customer replies. Interest enables the choice between a concept PNG and a prototype ZIP, with a starter brief based on the lead. ZIP previews run locally and external prototype publication remains manual.
-4. Use the red, yellow and green indicators in **Hoje** for creative work, payment and other activity. Confirm payment against your bank statement. The delivery record tracks the approved site version, public URL and hosting project when you publish it.
+- The contact queue can open a personalized WhatsApp draft for manual sending; mark it sent only after actual dispatch.
+- Registered prior authorization can enable the local QR agent to send the first message; schedule, queue pauses, shared daily quotas and refusal handling apply.
+- The commercial agent processes written messages and transcribes linked audio via Gemini; it responds with text, does not mention the owner unprompted, and follows the configured offer.
+- If a lookup fails before dispatch, the local connector retries safely or waits for a valid inbound message. In **Recuperação de contatos**, reconcile previously failed or manually opened contacts. Never resend an uncertain delivery.
+
+![First contact confirmation — synthetic example](docs/confirmacao-whatsapp.png)
+
+![Persistent closing alert — synthetic example](docs/fechamento.png)
 
 ### WhatsApp Business connection and promotional image
 
-The desktop remains local. The following environment variables configure the official WhatsApp Cloud API. Set them in the shell that starts LeadFlow. Use your own values from Meta and keep the credentials private.
+**Official Cloud API:** configure the number and credentials through **Conversas → Conexão**. Keep tokens private and use the existing number-verification flow. Webhook delivery is separate from number verification: subscribe the WhatsApp Business Account to messages and expose only the verified webhook route via HTTPS. Keep the desktop API private.
 
-| Environment variable | Value |
-|---|---|
-| `LEADFLOW_WA_PHONE_ID` | Meta phone number ID, which differs from the WhatsApp number |
-| `LEADFLOW_WA_API_VERSION` | Active Graph API version configured in the Meta app, in `vN.0` format |
-| `LEADFLOW_WA_TOKEN` | Cloud API access token with WhatsApp messaging permission for that number |
-| `LEADFLOW_WA_APP_SECRET` | Meta app secret used to verify callbacks |
-| `LEADFLOW_WA_VERIFY_TOKEN` | Private verification string you choose for the webhook subscription |
+**Experimental local QR:** Node.js 22+, Chrome or Edge, and a working internet connection are needed. Select **Conectar ou restaurar sessão**; existing sessions and credentials are kept locally and are not bundled in Git. The connector is unofficial and can cause account restrictions. It is distinct from the Meta Cloud API. No automatic resend of an uncertain delivery.
 
-For a manual first contact and automatic follow-up on the same number, use an eligible WhatsApp Business account integrated in coexistence mode and verify the account in the Meta dashboard. Keep LeadFlow running. Expose only the exact **GET/POST `/webhooks/whatsapp`** route via a public TLS reverse proxy or tunnel that forwards to the local LeadFlow port. Set the upstream Host to `127.0.0.1`, keep the raw request body and signature header intact, and exclude the route's query strings from access logs. Keep the rest of the desktop API and frontend private. Subscribe the callback to the WhatsApp Business Account's `messages` field and use the same verification string in LeadFlow and Meta.
+- Configure the approved offer and promotional image (PNG/JPEG up to 5 MiB) in **Configurações**. For the official API, template name and language must correspond to an actual Meta approval.
+- The local QR flow supports authorization records and first-contact confirmation. Only link authorized conversations; honor withdrawal and opt-outs.
+- Automatic replies depend on linked conversations, available provider/model, active queue and relevant settings. The local audio path transcribes by default; answers are written.
+- A current Netlify token is required for automatic online previews. Payment and final delivery remain human-controlled.
 
-- In **Configurações → Mensagem padrão → Panfleto e atendimento no WhatsApp**, upload a PNG or JPEG up to 5 MiB. This saves the image locally. Use **Copiar panfleto** in the lead dialog and paste it into WhatsApp Web when using the manual chat.
-- For text and image in one first message, configure the name and language of a Meta-approved promotional template with an image header and a fixed body with no variables. Select **Enviar texto e panfleto** once per authorized lead. In this mode, the Meta template supplies the text and LeadFlow uploads the saved panfleto. **Iniciar no WhatsApp** uses the local greeting text as before. The two options are alternative first-contact paths.
-- Enter the exact approved offer in Settings and enable automatic replies. LeadFlow begins responding when the Meta webhook receives a reply from a lead linked to this number. For previously opened chats, use **Vincular conversa ao agente**. The service records incoming message IDs locally, does not repeat an uncertain dispatch and uses a conservative limit below the customer-service window.
-- The current response logic uses bounded Portuguese rules and the configured offer; it is not open-ended negotiation. It can handle clear price, interest and simple objections. Ambiguous requests, changes to price or scope, delivery dates, hosting, contracts, payment decisions and requests for human assistance are routed to the operator. A refusal or opt-out stops the automated flow. Use **Assumir conversa** to pause the agent for a lead. Confirm bank payments, send production files and publish websites yourself.
-
-Meta references are available in the [WhatsApp Business documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/), the [business messaging policy](https://whatsappbusiness.com/policy/) and [webhook verification documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started).
+Meta references: [WhatsApp Business documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/), [messaging policy](https://whatsappbusiness.com/policy/) and [webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started).
 
 ---
 
@@ -311,11 +301,11 @@ The queue supports:
 - skipping a lead without deleting it;
 - keeping queue state in SQLite.
 
-The queue is intentionally **not an automatic sender**. The user remains responsible for the final send action.
+The manual queue remains available. The separate local QR sender can dispatch eligible authorized contacts, with limits, verified identity, pauses and delivery reconciliation.
 
 ### Follow-ups
 
-Follow-ups are stored against the lead, with a scheduled date/time and note. This makes the daily workflow explicit instead of relying on memory:
+Follow-ups are stored against the lead, with a scheduled date/time and note. The local commercial agent can schedule bounded follow-ups in eligible linked conversations. This makes the daily workflow explicit instead of relying on memory:
 
 ```text
 Contacted
@@ -324,7 +314,7 @@ Schedule follow-up
   ↓
 Follow-up due
   ↓
-Review
+Eligible linked conversation / review
   ↓
 Contact again / respond / propose / close
 ```
@@ -636,9 +626,9 @@ See `frontend/package.json` for the exact frontend dependency set.
 
 ### Windows desktop
 
-1. Look for the portable Windows x64 ZIP in [GitHub Releases](https://github.com/GabrielJalmeida/leadflow/releases). You can also build it from source using the command below.
+1. Look for the portable Windows x64 ZIP in [GitHub Releases](https://github.com/GabrielJalmeida/leadflow/releases). The latest source is v14.12; a newly verified executable is not claimed. You can build it from source using the command below.
 2. Extract the whole ZIP. Keep `_internal` next to `LeadFlow.exe` and open the executable.
-3. Open **Instalação e backup** to configure your providers and check which database is active.
+3. Open **Configurações → Provedores e backup** to configure your providers and check which database is active.
 
 The portable package includes its runtime. To **build** it, install Python 3.12 x64 and Node.js 22 LTS, then run this from the repository root in CMD:
 
@@ -655,9 +645,10 @@ Install the local API and frontend dependencies from the repository root:
 ```bash
 python -m pip install -e ".[api]"
 npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-On Windows, use `scripts\build-desktop.bat` and `scripts\start-desktop.bat` for the integrated app. For frontend development, run `python -m leadflow_agent api` in one terminal and `npm --prefix frontend run dev` in another. The API uses port 8765 and the Vite dev server uses 5173.
+On Windows, use `Iniciar-LeadFlow.cmd` after the frontend build, or `scripts\build-desktop.bat` and `scripts\start-desktop.bat` for the integrated app. For frontend development, run `python -m leadflow_agent api` in one terminal and `npm --prefix frontend run dev` in another. The API uses port 8765 and the Vite dev server uses 5173.
 
 ### Browser / UX capability
 
@@ -672,7 +663,7 @@ The optional browser audit uses Chromium in source installations. The portable W
 
 ## Configuration
 
-The **Instalação e backup** panel checks provider connectivity and manages the local database, backups and restoration. On Windows, the managed data directory is `%LOCALAPPDATA%\LeadFlow`. Create a backup from this panel before moving or replacing a database.
+The **Configurações → Provedores e backup** panel checks provider connectivity and manages the local database, backups and restoration. On Windows, the managed data directory is `%LOCALAPPDATA%\LeadFlow`. Create a backup from this panel before moving or replacing a database.
 
 LeadFlow uses your own API keys. The Windows desktop can store them in the current user's DPAPI vault. Source installations also support local `.env` configuration. If you move from source to the portable app, check the active database and enter any provider keys previously available only in the source project's `.env`.
 
@@ -787,7 +778,8 @@ Current provider adapters include:
 Tavily      → web evidence
 Brave       → web + local/business discovery
 Outscraper  → local/business results
-Gemini      → planning, extraction, investigation and optional visual analysis
+Gemini      → planning, extraction, investigation, conversation, audio transcription and visual quality review
+Netlify     → optional verified preview hosting
 ```
 
 Provider availability depends on the keys configured in your installation.
@@ -807,11 +799,13 @@ LeadFlow is designed around the following boundaries:
 - lead identity is conservative by design;
 - user actions remain explicit for outreach.
 
-The application does **not** silently send outreach messages.
+The application does not treat a public phone number as authorization. Automatic first contact is restricted to documented prior permission, with daily limits and stop controls. Uncertain delivery is not repeated automatically. The official Cloud API and experimental local QR connector are independent.
 
 ---
 
 ## Validation and build
+
+The v14.12 package report records **377 Python tests passed / 1 skipped**, **14 Node tests passed / 1 skipped**, a successful frontend build and Python wheel. These were controlled tests, not real account sends or a newly verified Windows executable. The repository contains source rather than generated build artifacts. See [test report](RELATORIO_TESTES_V14_12.md) and [CI configuration](.github/workflows/ci.yml).
 
 The project includes a Windows packaging workflow. Build a fresh portable executable from the repository root on Windows with Python 3.12 x64 and Node.js 22 LTS:
 
@@ -819,7 +813,7 @@ The project includes a Windows packaging workflow. Build a fresh portable execut
 scripts\build-windows.bat
 ```
 
-The package and SHA-256 file are written to `dist\windows`. The GitHub Actions workflow can also package a release when manually triggered by a maintainer. Before replacing an existing installation, create a database backup in **Instalação e backup**. The in-app version check is informational and never installs an update automatically.
+The package and SHA-256 file are written to `dist\windows`. The GitHub Actions workflow can also package a release when manually triggered by a maintainer. Before replacing an existing installation, create a database backup in **Configurações → Provedores e backup**. The in-app version check is informational and never installs an update automatically.
 
 ---
 
@@ -829,8 +823,8 @@ The package and SHA-256 file are written to `dist\windows`. The GitHub Actions w
 |---|---|
 | **A–D · Delivered** | Lead research and qualification, sales workspace, onboarding, credential protection and portable Windows packaging. |
 | **E · Skipped** | Formal commercial pilot. |
-| **F · In progress** | F.01–F.08 cover evidence-based prospecting through assisted WhatsApp and delivery. This update adds recorded-operation metrics and improves the first-contact confirmation, daily worklist, release information and support diagnostics. Meta production setup and real-world commercial operation still depend on the owner's account and configuration. |
-| **G · In progress** | The first operational support slice now includes a manual release check and local diagnostics. Secure multi-user hosting, authentication, billing, automated deployment and SaaS scaling remain future work. |
+| **F · In progress** | Agent-driven research, qualification, authorized contact, contextual conversation, independent quality approval and preview delivery are implemented; real-world validation of external accounts remains pending. |
+| **G · In progress** | Local diagnostics, session recovery and database management are implemented. Secure multi-user hosting, billing, definitive deployment and SaaS scaling remain future work. |
 
 ---
 
@@ -870,7 +864,7 @@ The most important future metric is therefore not raw lead count. It is the effi
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT — see [`LICENSE`](LICENSE). Third-party dependencies and Agent Office 3D retain their respective licenses. Public visual references are original illustrative concept boards; third-party reference screenshots from earlier local packages are not redistributed here.
 
 ---
 

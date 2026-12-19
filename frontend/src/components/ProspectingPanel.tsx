@@ -67,30 +67,37 @@ export function ProspectingPanel({ initialRun, onRun, onSelect, onDiscover }: { 
   const visible=items.filter(i=>filter==='all' || (filter==='eligible' ? selectable(i) : i.assessment.coverage<100))
   const busy=batch.isPending||evaluate.isPending
   return <section className="results-surface commercial-worklist prospecting-panel">
-    <header className="results-toolbar"><div><p className="eyebrow">F.03 · Prospecção controlada</p><h2>Autopilot</h2></div><span className="settings-help">Sem envio automático</span></header>
+    <header className="results-toolbar"><div><p className="eyebrow">Central de operação</p><h2>Análise comercial</h2></div><span className="prospect-status" data-paused={policy.data?.paused ?? true}><i />{policy.data?.paused ? 'Pausado' : policy.data ? 'Pronto para processar' : 'Conectando'}</span></header>
     <div className="prospect-intro">
-      <p>Escolha uma pesquisa salva, avalie os sinais comerciais e gere rascunhos para leads revisados. A avaliação é local e não consome chamadas de IA.</p>
+      <p>O Autopilot prepara rascunhos enquanto o LeadFlow está aberto. Você revisa e envia as mensagens.</p>
       <div className="composer-actions">
-        <button className="button button--quiet" onClick={onDiscover}>Nova pesquisa</button>
-        <button className="button button--quiet" disabled={diagnostic.isPending} onClick={()=>diagnostic.mutate()}>{diagnostic.isPending?'Testando…':'Testar simulação'}</button>
-        {policy.data && <button className="button button--quiet" disabled={changePolicy.isPending} onClick={()=>changePolicy.mutate({...policy.data!,paused:!policy.data!.paused})}>{policy.data.paused?'Retomar Autopilot':'Pausar Autopilot'}</button>}
-        <span className="settings-help">{policy.data?.paused?'Worker pausado':policy.data?'Worker ativo':'Carregando configuração'} · lote em simulação</span>
+        <button className="button button--quiet" onClick={onDiscover}>Buscar oportunidades</button>
+        {policy.data && <button type="button" className={policy.data.paused ? 'button button--primary' : 'button button--quiet'} disabled={changePolicy.isPending} onClick={()=>changePolicy.mutate({...policy.data!,paused:!policy.data!.paused})}>{changePolicy.isPending?'Atualizando…':policy.data.paused?'Retomar rascunhos':'Pausar rascunhos'}</button>}
       </div>
+
+      {policy.data?.real_enabled && <p className="prospect-cost-note">Gemini real está habilitado nas configurações. Tarefas reais podem consumir a cota configurada.</p>}
+      {diagnostic.isError && <p className="settings-help" role="alert">Falha no diagnóstico: {diagnostic.error.message}</p>}
+      {changePolicy.isError && <p className="settings-help" role="alert">Não foi possível alterar o Autopilot: {changePolicy.error.message}</p>}
       {diagnostic.data && <div className="prospect-card" role="status">
         <strong>{diagnostic.data.ok?'Simulação concluída com sucesso':'Simulação não concluída'}</strong>
         <p className="settings-help">Diagnóstico isolado: tarefa sintética, worker real, resultado reaberto do SQLite temporário. Nenhum lead ou tarefa acrescentado à biblioteca. Nenhuma chamada de rede.</p>
         {diagnostic.data.result && <p>{diagnostic.data.result.message}</p>}
         <p className="settings-help">{diagnostic.data.events.length} eventos registrados · {diagnostic.data.state}</p>
       </div>}
-      {policy.data?.paused && <p className="settings-help">As tarefas ficam salvas na fila até você retomar o Autopilot.</p>}
-      {policy.data?.real_enabled && <p className="settings-help">Atenção: retomar também libera tarefas Gemini reais já autorizadas na fila.</p>}
+      {policy.data?.paused && <p className="settings-help">Tarefas existentes aguardam até você retomar o processamento.</p>}
+      <details className="prospect-diagnostics"><summary>Diagnóstico técnico</summary>
+        <p className="settings-help">Executa uma tarefa fictícia em banco temporário para conferir o worker e a gravação local.</p>
+        <button type="button" className="button button--quiet" disabled={diagnostic.isPending} onClick={()=>diagnostic.mutate()}>{diagnostic.isPending?'Verificando…':'Executar diagnóstico'}</button>
+        {diagnostic.data && <p role="status">{diagnostic.data.ok?'Diagnóstico concluído':'Diagnóstico falhou'} · {diagnostic.data.events.length} eventos · {diagnostic.data.state}</p>}
+      </details>
     </div>
+    <div className="prospect-run-heading"><strong>1. Avaliação automática</strong><span>A avaliação usa dados já salvos e não consome IA.</span></div>
     <div className="worklist-toolbar">
       <label className="field"><span>Pesquisa salva</span><select aria-label="Pesquisa salva" value={runId??''} disabled={busy||!runs.data?.items.length} onChange={e=>{onRun(Number(e.target.value));setSelection(new Set());setExpanded(null);setNotice('');setBlocked([])}}>
         {!runs.data?.items.length && <option value="">Nenhuma pesquisa disponível</option>}
         {runs.data?.items.map(r=><option key={r.id} value={r.id}>#{r.id} · {[r.segment,r.city,r.state].filter(Boolean).join(' / ')} · {r.lead_count} leads</option>)}
       </select></label>
-      <button className="button button--primary" disabled={!run||busy} onClick={()=>evaluate.mutate(runId!)}>{evaluate.isPending?'Avaliando…':'Salvar avaliação comercial'}</button>
+      <button className="button" hidden={!items.some(i=>i.assessment_state!=='saved')} disabled={!run||busy} onClick={()=>evaluate.mutate(runId!)}>{evaluate.isPending?'Avaliando…':'Avaliar oportunidades'}</button>
     </div>
     {run && <p className="prospect-intro settings-help">Execução #{run.id} · {run.run_status} · {run.lead_count}/{run.requested_limit} leads persistidos. Avaliação usa os fatos atuais da biblioteca, não um retrato histórico da busca.</p>}
     {data && <>
@@ -99,10 +106,11 @@ export function ProspectingPanel({ initialRun, onRun, onSelect, onDiscover }: { 
       </div>
       <div className="worklist-toolbar">
         <label className="field"><span>Exibir</span><select value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option value="all">Todos</option><option value="eligible">Prontos para rascunho</option><option value="missing">Evidências faltantes</option></select></label>
-        <button className="button button--quiet" disabled={!available.length||busy} onClick={()=>setSelection(new Set(available.slice(0,20).map(i=>i.lead.lead_key!)))}>Selecionar até 20 prontos</button>
+        <button className="button button--quiet" disabled={!available.length||busy} onClick={()=>setSelection(new Set(available.slice(0,20).map(i=>i.lead.lead_key!)))}>Selecionar elegíveis ({Math.min(available.length,20)})</button>
         <button className="button button--quiet" disabled={!selection.size||busy} onClick={()=>setSelection(new Set())}>Limpar</button>
-        <button className="button button--primary" disabled={!keys.length||busy} onClick={()=>batch.mutate({id:runId!,keys})}>{batch.isPending?'Criando…':`Gerar rascunhos (${keys.length})`}</button>
+        <button className="button button--primary" disabled={!keys.length||busy} onClick={()=>batch.mutate({id:runId!,keys})}>{batch.isPending?'Criando tarefas…':`Criar tarefas de rascunho (${keys.length})`}</button>
       </div>
+      <p className="settings-help prospect-batch-note">A ação em lote cria tarefas locais controladas. Para usar o Gemini em um lead, abra o rascunho do lead, selecione Gemini real e confirme a configuração de uso.</p>
       {notice && <p className="prospect-intro" role="status">{notice}{blocked.map((b,i)=><span key={i} className="settings-help"> · {b}</span>)}</p>}
       <div className="prospect-list">
         {visible.map(item=>{
@@ -113,7 +121,7 @@ export function ProspectingPanel({ initialRun, onRun, onSelect, onDiscover }: { 
               <div className="prospect-name"><strong>{item.lead.name}</strong><span>{[item.lead.segment,item.lead.location.city,item.lead.location.state].filter(Boolean).join(' · ')}</span></div>
               <div className="prospect-score"><strong>{item.assessment.score}<small>/100</small></strong><span>{bandLabels[item.assessment.band]}</span></div>
             </div>
-            <div className="prospect-meta"><span>Evidência: {item.assessment.coverage}% do peso</span><span>Score anterior: {item.lead.opportunity.score??'—'}</span><span>{item.assessment_state==='saved'?'Avaliação salva':item.assessment_state==='stale'?'Reavaliar alterações':'Prévia não salva'}</span></div>
+            <div className="prospect-meta"><span>Evidência: {item.assessment.coverage}% do peso</span><span>{item.assessment_state==='saved'?'Avaliação salva':item.assessment_state==='stale'?'Reavaliar alterações':'Prévia não salva'}</span></div>
             <div className="prospect-bar"><div style={{width:`${item.assessment.score}%`}}/></div>
             {item.blocker && <p className="settings-help">{item.blocker}</p>}
             {!item.blocker && <p className="settings-help">Elegível para rascunho · não implica autorização de envio.</p>}

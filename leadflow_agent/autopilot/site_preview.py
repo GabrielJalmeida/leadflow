@@ -1,5 +1,5 @@
 """Build a non-interactive HTML projection from a bounded static site archive."""
-from base64 import b64encode
+from base64 import b64encode, b64decode
 from html import escape
 from html.parser import HTMLParser
 from io import BytesIO
@@ -77,6 +77,18 @@ class PreviewParser(HTMLParser):
         self.cached_assets = {}
 
     def _resource(self, reference, base, prefixes):
+        # Bounded inline raster only; never accept SVG/HTML or remote links.
+        if reference.startswith("data:image/jpeg;base64,") and "image/" in prefixes:
+            encoded=reference.split(",",1)[1]
+            if len(encoded) <= DOCUMENT_LIMIT and self.embedded_bytes+len(reference)<=EMBED_BUDGET:
+                try:
+                    raw=b64decode(encoded,validate=True)
+                    if raw.startswith(b"\xff\xd8") and raw.endswith(b"\xff\xd9"):
+                        self.embedded_bytes+=len(reference)
+                        return reference
+                except ValueError:
+                    pass
+            return None
         path = _path(reference, base)
         media = ASSET_MEDIA.get(posixpath.splitext(path or "")[1].lower(), "")
         if not media.startswith(prefixes):

@@ -153,7 +153,7 @@ function Limits({ settings, busy, run }: { settings: InstallationPreferences; bu
 function DataPanel({ installation, busy, run, backup, onBackup }: {
   installation: InstallationStatus; busy: boolean; run: RunAction; backup: string; onBackup: (path: string) => void
 }) {
-  const [mode, setMode] = useState<'move' | 'restore'>('move')
+  const [mode, setMode] = useState<'move' | 'restore' | 'new' | 'select'>('move')
   const [path, setPath] = useState('')
   const [release, setRelease] = useState<Awaited<ReturnType<typeof api.checkDesktopUpdates>>>()
   const [checkingRelease, setCheckingRelease] = useState(false)
@@ -243,31 +243,36 @@ function DataPanel({ installation, busy, run, backup, onBackup }: {
         <div><dt>Artefatos</dt><dd>{data.artifacts}</dd></div>
       </dl></details>
     </section>
-    <section className="installation-section" aria-label="Mover ou restaurar banco">
-      <h3>Mover ou restaurar banco</h3>
+    <section className="installation-section" aria-label="Gerenciar banco de dados">
+      <h3>Gerenciar banco de dados</h3>
       {data.env_override && <p>O endereço ativo vem de LEADFLOW_DB. O backup está disponível. A troca de banco pelo assistente requer iniciar sem essa variável.</p>}
       {data.pending && <div className="installation-feedback" role="status">
-        <strong>{data.pending.mode === 'move' ? 'Mudança de pasta agendada' : 'Restauração agendada'}</strong>
+        <strong>{data.pending.mode === 'new' ? 'Nova base agendada' : data.pending.mode === 'select' ? 'Troca de base agendada' : 'Cópia agendada'}</strong>
         <p className="installation-path">{data.pending.path}</p>
         <p>Feche o CMD do servidor com Ctrl+C e abra o LeadFlow novamente para ativar a cópia.</p>
         {data.pending_error && <p role="alert">{data.pending_error}</p>}
         <button type="button" className="button button--quiet" disabled={busy} onClick={() => void run(api.cancelDataChange, 'Operação pendente cancelada.')}>Cancelar operação pendente</button>
       </div>}
+      {data.previous_database && !data.env_override && <button type="button" className="button button--quiet" disabled={busy} onClick={()=>{
+        if(confirm('Voltar ao banco anterior na próxima abertura? Os dados desta operação serão preservados.'))
+          void run(()=>api.scheduleDataChange('select',data.previous_database!), 'Banco anterior selecionado. Reinicie o LeadFlow.')
+      }}>Voltar ao banco anterior</button>}
       <form className="installation-data-form" onSubmit={event => {
         event.preventDefault()
+        if(mode==='new'&&!confirm('Criar uma base vazia? O histórico ficará na base anterior, as preferências serão copiadas e os agentes ficarão pausados até você retomar.'))return
         void run(() => api.scheduleDataChange(mode, path), 'Operação agendada para o próximo início.', () => setPath(''))
       }}>
         <label className="field"><span>Operação</span><select disabled={busy || data.env_override} value={mode}
-          onChange={event => { setMode(event.target.value as 'move' | 'restore'); setPath('') }}>
-          <option value="move">Copiar o banco ativo para outra pasta</option><option value="restore">Restaurar um backup em uma nova base</option>
+          onChange={event => { setMode(event.target.value as 'move' | 'restore' | 'new' | 'select'); setPath('') }}>
+          <option value="move">Copiar o banco ativo para outra pasta</option><option value="restore">Restaurar um backup em uma nova base</option><option value="new">Começar nova operação vazia</option><option value="select">Abrir banco existente</option>
         </select></label>
-        <label className="field"><span>{mode === 'move' ? 'Pasta de destino' : 'Caminho do backup SQLite'}</span>
-          <input value={path} required maxLength={2048} disabled={busy || data.env_override} onChange={event => setPath(event.target.value)} /></label>
+        {mode!=='new'&&<label className="field"><span>{mode === 'move' ? 'Pasta de destino' : 'Caminho do banco SQLite'}</span>
+          <input value={path} required maxLength={2048} disabled={busy || data.env_override} onChange={event => setPath(event.target.value)} /></label>}
         {mode === 'restore' && data.backups.length > 0 && <label className="field"><span>Backups recentes</span>
           <select disabled={busy || data.env_override} value={data.backups.some(item => item.path === path) ? path : ''} onChange={event => setPath(event.target.value)}>
             <option value="">Escolher um backup</option>{data.backups.map(item => <option key={item.path} value={item.path}>{item.name}</option>)}
           </select></label>}
-        <button type="submit" className="button button--quiet" disabled={busy || data.env_override || !path.trim()}>Agendar para próximo início</button>
+        <button type="submit" className="button button--quiet" disabled={busy || data.env_override || (mode!=='new'&&!path.trim())}>Agendar para próximo início</button>
       </form>
     </section>
   </>

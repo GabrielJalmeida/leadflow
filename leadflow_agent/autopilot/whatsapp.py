@@ -1,9 +1,10 @@
 """Deliver WhatsApp work through the official Cloud API after local authorization."""
 from contextlib import closing
-from dataclasses import dataclass, field
+from .wa_connection import WhatsAppConfig, lock
+from . import wa_agent, projects
+from .conversation import classify
 import json
 import logging
-import os
 import re
 import sqlite3
 import threading
@@ -19,25 +20,6 @@ from .store import TaskConflict, TaskStore, stamp
 log = logging.getLogger(__name__)
 IMAGE_LIMIT = 5 * 1024 * 1024
 WINDOW = 23 * 60 * 60
-
-
-@dataclass(frozen=True)
-class WhatsAppConfig:
-    phone_id: str = ""
-    version: str = ""
-    token: str = field(repr=False, default="")
-    secret: str = field(repr=False, default="")
-    verify: str = field(repr=False, default="")
-
-    @classmethod
-    def load(cls):
-        return cls(*(os.getenv(f"LEADFLOW_WA_{key}", "").strip() for key in
-                     ("PHONE_ID", "API_VERSION", "TOKEN", "APP_SECRET", "VERIFY_TOKEN")))
-
-    @property
-    def configured(self):
-        return bool(self.phone_id.isdigit() and re.fullmatch(r"v\d+\.\d+", self.version)
-                    and self.token and self.secret and self.verify)
 
 
 def graph_call(config, path, body, content_type):
@@ -88,11 +70,13 @@ class WhatsAppStore:
         if enabled and (not self.config.configured or not offer):
             raise TaskConflict("Configure a integração e cadastre a oferta para ativar as respostas automáticas.")
         with self.tasks.transaction():
+            previous_offer = self.settings()["offer"]
             self.conn.execute(
                 "UPDATE whatsapp_preferences SET enabled=?,offer=?,template_name=?,template_language=?",
                 (enabled, offer, template_name, template_language),
             )
-            if not enabled:
+            if not enabled or previous_offer != offer:
+                self.conn.execute("UPDATE whatsapp_threads SET notice='Revisar conversa',paused=1 WHERE notice='Analisando mensagem'")
                 self.conn.execute("UPDATE whatsapp_outbox SET state='cancelled' WHERE state='queued' AND kind='reply'")
         return self.settings()
 
@@ -138,7 +122,7 @@ class WhatsAppStore:
         with self.tasks.transaction():
             lead = self.operations._lead(key)
             order = self.operations.require_active(key)
-            if order["channel"] != "whatsapp" or lead["lifecycle"]["status"] in ARCHIVED:
+            if order["channel"] != "whatsapp" or lead["lifecycle"]["status"] in ARCHIVED | {'won'}:
                 raise TaskConflict("A conversa precisa estar ativa no WhatsApp.")
             self.bind(lead)
             self.conn.execute("UPDATE whatsapp_threads SET paused=?,notice=NULL WHERE lead_key=?", (paused, key))
@@ -157,6 +141,8 @@ class WhatsAppStore:
         if not settings["template_name"]:
             raise TaskConflict("Informe o nome do modelo com imagem aprovado na Meta.")
         def queue(lead):
+            if self.tasks.agency_paused():
+                raise TaskConflict("Agentes pausados. Retome antes de enviar um panfleto.")
             self.bind(lead, "flyer")
             stored = self.flyer()
             if not stored["flyer"]:
@@ -176,6 +162,11 @@ class WhatsAppStore:
             for msg in items:
                 self._receive_message(msg)
 
+    def _record_terms(self,identifier,terms,offer):
+        self.conn.execute("""INSERT OR IGNORE INTO reply_terms(job,offer,text)
+            SELECT id,?,? FROM whatsapp_outbox WHERE dedupe_key=?""",
+            (terms['revision'] if terms else None,offer,f"in:{identifier}"))
+
     def _receive_message(self, msg):
         recipient, identifier, text, received = msg
         clock = self.tasks.clock()
@@ -188,20 +179,62 @@ class WhatsAppStore:
             return
         key = thread["lead_key"]
         lead, order = self.operations._lead(key), self.operations.row(key)
-        if order["contact_state"] in CLOSED or lead["lifecycle"]["status"] in ARCHIVED:
+        if order["contact_state"] in CLOSED or lead["lifecycle"]["status"] in ARCHIVED | {'won'}:
             return
         if not self.conn.execute("INSERT OR IGNORE INTO whatsapp_inbox VALUES(?,?,?)",
                                  (identifier, key, received)).rowcount:
             return
         newest = self.conn.execute("SELECT MAX(received) FROM whatsapp_inbox WHERE lead_key=?", (key,)).fetchone()[0]
+        if received < newest and classify(text) not in {"opt_out","decline"}:
+            self.operations.record_event(key,"reply",{"text":text,"historical":True,"intent":"review"},stamp(clock))
+            return
         intent = self.operations.receive_reply(lead, order, text, stamp(clock))
         if received < newest and intent not in {"opt_out", "decline"}:
             return
         self.cancel_replies(key)
         preferences = self.settings()
+        if self.tasks.agency_paused():
+            self.conn.execute("UPDATE whatsapp_threads SET paused=1,notice=? WHERE lead_key=?", ("Recebida durante a pausa · assumir conversa",key))
+            return
         if not preferences["enabled"] or thread["paused"] or order["payment_state"] != "none" or intent in {"opt_out", "decline"}:
             return
+        urgent = re.search(r"\b(atendente|humano|pessoa|pix|pagar|pagamento|fechar|contrato|prazo|desconto|hospedagem|garantia|entrega|boleto|cartão|parcelamento)\b", text.casefold())
+        terms = projects.current_terms(self.conn,key,preferences["offer"])
+        chosen = projects.memory(self.conn,key)["offer"]
+        if chosen and (not terms or chosen != terms["revision"]):
+            projects.handoff(self.conn,key,"Oferta diferente do projeto · revisar condições")
+            return
+        if urgent or text.startswith("Mensagem com mídia"):
+            if re.search(r"\b(quero fechar|vou pagar|manda o pix|pode mandar o pix)\b", text.casefold()):
+                current = self.operations._lead(key)["lifecycle"]
+                if current["status"] in ("responded", "contacted"):
+                    self.tasks.leads._write_lifecycle(key, "negotiating", current["note"], stamp(clock))
+            notice = "Pagamento · conferir com cliente" if re.search(r"\b(pix|pagar|pagamento|fechar)\b", text.casefold()) else "Responder pessoalmente"
+            self.conn.execute("UPDATE whatsapp_threads SET paused=1,notice=? WHERE lead_key=?", (notice, key))
+            return
+        contextual = bool(terms and terms["contextual"])
+        if contextual and re.search(r"\b(?:faz por|aceita por|consegue por|hoje|amanhã|parcelar|mais barato|migração)\b",text,re.I):
+            projects.handoff(self.conn,key,"Condição especial · conferir antes de responder")
+            return
+        if contextual and re.search(r"\b(?:ver como ficaria|ver (?:um |uma )?(?:prévia|protótipo|modelo))\b",text,re.I):
+            self.conn.execute("UPDATE commercial_orders SET contact_state='interested' WHERE lead_key=?",(key,))
+            self.operations.record_event(key,"interest",{"note":"Solicitou prévia"},stamp(clock))
+            projects.handoff(self.conn,key,"Prévia solicitada · conferir briefing")
+            return
+        if contextual and re.search(r"quanto custa|qual (?:o )?(?:valor|preço)",text,re.I) and re.search(r"já tenho domínio",text,re.I):
+            intent = "price"
+        if wa_agent.preferences(self.conn)["ai"] and intent != "later" and not (contextual and intent=="price"):
+            self.conn.execute("INSERT INTO whatsapp_outbox(dedupe_key,lead_key,kind,payload_json,send_after,expires,state) "
+                              "VALUES(?,?,'reply',?,?,?,'queued')",
+                              (f"in:{identifier}", key, json.dumps({"plan": True}), now + 3, received + WINDOW))
+            self._record_terms(identifier,terms,preferences['offer'])
+            self.conn.execute("UPDATE whatsapp_threads SET notice='Analisando mensagem' WHERE lead_key=?", (key,))
+            return
         answer, notice = self.reply(intent, text, preferences["offer"])
+        if contextual and (intent=="interest" or (intent=="review" and any(
+                re.search(projects.PATTERNS[p],text,re.I) for p in ("goal","services","audience")) and "?" not in text)):
+            answer = projects.next_question(self.conn,key)
+            notice = None if answer else "Briefing coletado · revisar proposta"
         if answer:
             answer += "\n\nSe preferir falar com uma pessoa, responda ATENDENTE."
         self.conn.execute("UPDATE whatsapp_threads SET notice=?,paused=? WHERE lead_key=?", (notice, not answer, key))
@@ -220,6 +253,8 @@ class WhatsAppStore:
             "VALUES(?,?,'reply',?,?,?,'queued')",
             (f"in:{identifier}", key, json.dumps({"text": answer}, ensure_ascii=False), now + 2, received + WINDOW),
         )
+
+        self._record_terms(identifier,terms,preferences['offer'])
 
     @staticmethod
     def reply(intent, text, offer):
@@ -240,6 +275,8 @@ class WhatsAppStore:
     def claim(self):
         now = int(self.tasks.clock().timestamp())
         with self.tasks.transaction():
+            if self.tasks.agency_paused():
+                return None
             for job in self.conn.execute("SELECT id,lead_key,kind FROM whatsapp_outbox WHERE state='sending' AND started<?",
                                          (now - 120,)):
                 self._finish(job, "uncertain")
@@ -248,12 +285,17 @@ class WhatsAppStore:
                 "SELECT q.*, t.recipient, t.phone_id FROM whatsapp_outbox q JOIN whatsapp_threads t USING(lead_key) "
                 "JOIN commercial_orders o USING(lead_key) JOIN leads l USING(lead_key) CROSS JOIN whatsapp_preferences p "
                 "WHERE q.state='queued' AND q.send_after<=? AND t.phone_id=? AND t.paused=0 "
-                "AND o.contact_state NOT IN ('declined','opted_out') AND l.lifecycle_status NOT IN ('ignored','hidden','lost') "
+                "AND o.contact_state NOT IN ('declined','opted_out') AND l.lifecycle_status NOT IN ('ignored','hidden','lost','won') "
                 "AND ((q.kind='flyer' AND o.contact_state='approved') OR "
                 "(q.kind='reply' AND p.enabled=1 AND o.payment_state='none')) ORDER BY q.id LIMIT 1",
                 (now, self.config.phone_id),
             ).fetchone()
-            if not row:
+            if not row or json.loads(row['payload_json']).get('plan'):
+                return None
+            terms = self.conn.execute("SELECT text FROM reply_terms WHERE job=?",(row['id'],)).fetchone()
+            if terms and terms[0]!=self.settings()['offer']:
+                self.cancel_replies(row['lead_key'])
+                projects.handoff(self.conn,row['lead_key'],"Oferta alterada · revisar")
                 return None
             self.conn.execute("UPDATE whatsapp_outbox SET state='sending',started=? WHERE id=?", (now, row["id"]))
             return dict(row)
@@ -271,10 +313,14 @@ class WhatsAppStore:
         key = job["lead_key"]
         now = stamp(self.tasks.clock())
         if state != "sent":
-            self.conn.execute("UPDATE whatsapp_threads SET notice='Conferir envio no WhatsApp' WHERE lead_key=?", (key,))
+            self.conn.execute("UPDATE whatsapp_threads SET paused=1,notice='Conferir envio no WhatsApp' WHERE lead_key=?", (key,))
             return
         text = json.loads(job["payload_json"]).get("text", "Panfleto enviado pelo modelo aprovado.")
-        self.operations.record_event(key, "outgoing", {"note": text, "provider_id": provider_id}, now)
+        terms = self.conn.execute("SELECT offer FROM reply_terms WHERE job=?",(job["id"],)).fetchone()
+        payload = {"note":text,"provider_id":provider_id}
+        if terms and terms[0]:
+            payload["offer_version"] = terms[0]
+        self.operations.record_event(key, "outgoing", payload, now)
         if job["kind"] == "flyer":
             lead = self.operations._lead(key)
             stage = "contacted" if lead["lifecycle"]["status"] in {"new", "queued", "accepted"} else None
@@ -293,19 +339,26 @@ class WhatsAppWorker:
         def loop():
             while not self.stop.wait(1):
                 try:
-                    config = WhatsAppConfig.load()
-                    if ready() and config.configured:
-                        self.run_once(Settings.load(), config)
+                    if ready():
+                        config = WhatsAppConfig.load()
+                        if config.configured:
+                            self.run_once(Settings.load(), config, stopped=self.stop)
                 except Exception:
                     log.warning("WhatsApp: ciclo local interrompido.")
         self.thread = threading.Thread(target=loop, daemon=True, name="leadflow-whatsapp")
         self.thread.start()
 
     @staticmethod
-    def run_once(settings, config, sender=deliver):
+    def run_once(settings, config, sender=deliver, stopped=None):
         with closing(TaskStore(settings.db_path)) as tasks:
             store = WhatsAppStore(tasks, config)
-            job = store.claim()
+            if tasks.agency_paused():
+                return
+            wa_agent.process(store, settings)
+            with lock:
+                if stopped and (stopped.is_set() or config != WhatsAppConfig.load()):
+                    return
+                job = store.claim()
             if not job:
                 return
             state, provider_id = "uncertain", None

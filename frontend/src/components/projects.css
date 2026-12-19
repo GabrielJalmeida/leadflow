@@ -1,0 +1,21 @@
+.projects{display:grid;gap:15px;align-content:start;min-width:0;max-width:1230px;margin:auto;overflow-wrap:anywhere}
+.projects .project-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin-block:12px}
+.projects textarea{min-width:0;width:100%;background:var(--lf-field);color:var(--text);border:1px solid var(--border-strong);padding:10px;border-radius:6px;resize:vertical}
+.projects .project-form label{align-content:start}
+.projects .project-line{display:grid;grid-template-columns:1.3fr 1fr 1fr auto;align-items:center;text-align:left;gap:14px;cursor:pointer;background:transparent;border:0;border-bottom:1px solid var(--border);padding:12px 6px}
+.projects .project-line:hover{background:var(--surface-2)}
+.projects .project-note{border-left:3px solid var(--accent);padding:12px 16px;background:var(--surface-0)}
+.projects p{white-space:pre-line}
+.projects .agency-line{align-items:center}
+.projects small{font-size:12px;color:var(--text-3)}
+.projects summary{cursor:pointer}
+@media(max-width:720px){.projects .project-line{grid-template-columns:1fr 1fr}.projects .agency-line>*{max-width:100%}.office-nav{gap:4px 10px}}
+.projects .agency-card{min-width:0}
+.projects .project-form>*{min-width:0}
+.projects .project-line>*{overflow-wrap:anywhere;min-width:0}
+.projects .project-note p{margin:6px 0}
+.projects code{font-size:12px;overflow-wrap:anywhere}
+.projects .project-line{margin-block:-6px}
+.wa-guide{padding:16px;background:var(--surface-2);border-radius:6px;border-left:3px solid var(--accent)}
+.wa-guide p{margin:6px 0 12px}
+.wa-connect [tabindex="-1"]:focus{outline:2px solid var(--accent);outline-offset:3px}

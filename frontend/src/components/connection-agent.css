@@ -1,0 +1,12 @@
+.connect-agent{max-width:720px;padding:16px 0;overflow-wrap:anywhere}
+.connect-agent small{letter-spacing:.12em;color:var(--accent-2);font-weight:650}
+.connect-agent h3{font-size:21px;margin:8px 0 14px}
+.connect-agent fieldset{display:grid;min-width:0;gap:12px;border:none;padding:0;margin:10px 0}
+.connect-agent p,.connect-agent span{font-size:14px;line-height:1.55;color:inherit;opacity:.85;margin:0}
+.connect-agent .ca-choice,.connect-agent input:not([type=radio]){display:grid;width:100%;gap:6px;border:1px solid color-mix(in srgb, var(--text-3) 33%, transparent);border-radius:9px;background:color-mix(in srgb, var(--text-3) 5%, transparent);color:inherit;font:inherit;text-align:left;padding:16px}
+.connect-agent .ca-choice:hover{background:color-mix(in srgb, var(--accent) 11%, transparent);border-color:var(--accent)}
+.connect-agent label{display:block;margin:6px 0}
+.connect-agent input:not([type=radio]){padding:10px;margin-top:7px}
+.connect-agent button,.connect-agent summary{cursor:pointer}
+.connect-agent a{color:var(--accent)}
+.connect-agent .button{justify-self:start;white-space:normal;height:auto;min-height:36px}

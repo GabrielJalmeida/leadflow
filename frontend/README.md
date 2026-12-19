@@ -1,43 +1,12 @@
-# LeadFlow Frontend — first functional slice
+# Interface do LeadFlow v11
 
-This is the first permanent-stack frontend for LeadFlow. It intentionally implements one vertical slice well:
+Execute a partir da raiz com Node.js 22 LTS ou superior.
 
-**search → background run → results → lead inspector → prepared contact**
-
-It is not the final visual pass and it does not implement CRM/history/follow-up yet.
-
-## Run locally
-
-Terminal 1, repository root:
-
-```bash
-leadflow api
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-Terminal 2:
+Em desenvolvimento, execute `python -m leadflow_agent api` e `npm --prefix frontend run dev` em terminais separados. O Vite encaminha as requisições de /api/v1 ao servidor local. Consulte [README](../README.md).
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open the Vite URL (normally `http://127.0.0.1:5173`).
-
-## Build check
-
-```bash
-npm run typecheck
-npm run build
-```
-
-## Architecture
-
-- React + TypeScript + Vite
-- TanStack Query for server state/polling
-- TanStack Table for the opportunity grid
-- Zustand for small workspace/view state
-- Fluent System Icons
-- Custom CSS token/material system (no template UI kit)
-
-The interface consumes only the LeadFlow Local API / Frontend Contract boundary.
+A navegação é definida em src/lib/navigation.ts, os agrupamentos comerciais em src/lib/stages.ts e a paleta em src/styles/tokens.css. A ilustração vetorial do escritório usa cores próprias.

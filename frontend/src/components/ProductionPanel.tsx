@@ -27,6 +27,7 @@ export function ProductionPanel({ leadKey, initialMode, autoOpen, realRequest }:
     await Promise.all([
       queryClient.invalidateQueries({ queryKey }),
       queryClient.invalidateQueries({ queryKey: ['production-pending'] }),
+      queryClient.invalidateQueries({queryKey:['project',leadKey]}),
       queryClient.invalidateQueries({ queryKey: ['operation', leadKey] }),
     ])
   }
@@ -47,11 +48,7 @@ export function ProductionPanel({ leadKey, initialMode, autoOpen, realRequest }:
       {expanded ? 'Recolher produção' : 'Abrir produção assistida'}
     </button>
     {expanded && <>
-      <label className="settings-field">Modo da produção
-        <select value={mode} disabled={create.isPending} onChange={event => {
-          setMode(event.target.value as ProductionMode); setConfirmSale(false); create.reset()
-        }}><option value="simulation">Simulação</option><option value="real">Operação real</option></select>
-      </label>
+      <strong>{real?"Produção real":"Teste · produção simulada"}</strong>
       <p className="settings-help">Você leva o pacote à ferramenta de produção e traz o material para revisão local.</p>
       {list.isPending && <p role="status">Carregando produção…</p>}
       {data && <>

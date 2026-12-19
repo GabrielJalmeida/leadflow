@@ -4,11 +4,11 @@ import { api } from '../lib/api'
 import type { LeadCard } from '../lib/types'
 import { LeadContactChannels } from './LeadContactChannels'
 
-export function WhatsAppStartDialog({ lead, onClose, onUpdate, onStarted }: {
-  lead: LeadCard; onClose: () => void; onUpdate: (lead: LeadCard) => void; onStarted: () => void
+export function WhatsAppStartDialog({ lead, onClose, onUpdate, onQueue, onStarted }: {
+  lead: LeadCard; onClose: () => void; onUpdate: (lead: LeadCard) => void; onQueue: () => void; onStarted: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [step, setStep] = useState(1)
+  const [step, setStep] = useState(lead.review?.status==='reviewed'&&lead.contact_channels?.whatsapp_number?2:1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const cache = useQueryClient()
@@ -16,9 +16,6 @@ export function WhatsAppStartDialog({ lead, onClose, onUpdate, onStarted }: {
   const [copiedFlyer, setCopiedFlyer] = useState(false)
   const whatsapp = useQuery({ queryKey: ['whatsapp-settings'], queryFn: api.whatsAppSettings, enabled: step === 2 })
   const hasWhatsApp = Boolean(lead.contact_channels?.whatsapp_number)
-  const search = new URLSearchParams({
-    q: [lead.name, lead.location.city, lead.location.state, 'site oficial'].filter(Boolean).join(' '),
-  })
   useEffect(() => { dialog.current?.showModal() }, [])
 
   async function review(qualified: boolean) {
@@ -38,29 +35,6 @@ export function WhatsAppStartDialog({ lead, onClose, onUpdate, onStarted }: {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível salvar a revisão.')
-    } finally { setBusy(false) }
-  }
-
-  async function start() {
-    if (!lead.lead_key || busy || !hasWhatsApp) return
-    const tab = window.open('about:blank', '_blank')
-    if (!tab) {
-      setError('O navegador bloqueou a nova aba. Permita pop-ups do LeadFlow para abrir o WhatsApp.')
-      return
-    }
-    tab.opener = null
-    setBusy(true)
-    setError('')
-    try {
-      const { url } = await api.startWhatsApp(lead.lead_key)
-      if (!url) throw new Error('Não foi possível abrir o WhatsApp para este lead.')
-      tab.location.replace(url)
-      void cache.invalidateQueries({ queryKey: ['operations-pending'] })
-      void cache.invalidateQueries({ queryKey: ['operation', lead.lead_key] })
-      onStarted()
-    } catch (cause) {
-      tab.close()
-      setError(cause instanceof Error ? cause.message : 'Não foi possível abrir o WhatsApp.')
     } finally { setBusy(false) }
   }
 
@@ -115,15 +89,15 @@ export function WhatsAppStartDialog({ lead, onClose, onUpdate, onStarted }: {
     <LeadContactChannels lead={lead} />
     {step === 1 ? <>
       {!hasWhatsApp && <p>Você pode concluir a revisão. O WhatsApp fica disponível quando houver um número para abrir o chat.</p>}
-      <a className="button button--quiet" href={`https://www.google.com/search?${search}`} target="_blank" rel="noreferrer">Buscar a empresa no Google</a>
+      <p>{lead.website?.url||'Sem site identificado'} · {lead.opportunity?.reasons?.[0]||'Sem evidência adicional'}</p>
       <div className="operation-actions">
         <button type="button" className="button button--primary" disabled={busy} onClick={() => void review(true)}>{hasWhatsApp ? 'Não encontrei site · Avançar' : 'Não encontrei site · Salvar revisão'}</button>
         <button type="button" className="button button--quiet" disabled={busy} onClick={() => void review(false)}>Tem site · Ignorar</button>
       </div>
     </> : <>
-      <p>O WhatsApp Web abre com a mensagem de Configurações preenchida. Pressione Enter no WhatsApp para enviar.</p>
+      <p>Na fila você pode editar a saudação e abrir a conversa.</p>
       <div className="operation-actions">
-        <button type="button" className="button button--primary" disabled={busy} onClick={() => void start()}>Iniciar no WhatsApp</button>
+        <button type="button" className="button button--primary" disabled={busy} onClick={onQueue}>Continuar na fila</button>
         <button type="button" className="button button--quiet" disabled={busy} onClick={() => setStep(1)}>Voltar</button>
       </div>
       {whatsapp.data?.has_flyer && <div className="whatsapp-flyer-actions">

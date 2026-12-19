@@ -178,11 +178,15 @@ class TaskStore:
             else:
                 self._transition(row, "retry_scheduled", "lease_expired")
 
+    def agency_paused(self):
+        flag=self.conn.execute("SELECT value_json FROM app_settings WHERE key='agency_paused'").fetchone()
+        return bool(flag and flag[0] != "false")
+
     def claim(self, configured_model, has_key, provider_cap=None):
         with self.transaction():
             self.recover()
             policy = self.settings()
-            if policy["paused"] or self.conn.execute("SELECT 1 FROM automation_tasks WHERE state='running'").fetchone():
+            if self.agency_paused() or policy["paused"] or self.conn.execute("SELECT 1 FROM automation_tasks WHERE state='running'").fetchone():
                 return None
             now = self.clock()
             rows = self.conn.execute("SELECT * FROM automation_tasks WHERE state IN ('queued','retry_scheduled') AND run_after<=? ORDER BY created_at,id", (stamp(now),)).fetchall()

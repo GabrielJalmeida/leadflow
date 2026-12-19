@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowSortDownRegular, ArrowSortUpRegular, OpenRegular } from '@fluentui/react-icons'
 import { createColumnHelper, createSortedRowModel, rowSortingFeature, sortFns, tableFeatures, useTable, type SortingState } from '@tanstack/react-table'
 import type { LeadCard } from '../lib/types'
-import { opportunityLabel, readinessLabel } from '../lib/ptBR'
+import { opportunityLabel } from '../lib/ptBR'
 
 function CompanyAvatar({ name }: { name: string }) {
   const words = name.trim().split(/\s+/).filter(Boolean)
@@ -30,9 +30,9 @@ const columns = column.columns([
     id: 'opportunity', header: 'Oportunidade',
     cell: (info) => <span className="lf-opportunity-tag">{opportunityLabel(info.getValue())}</span>,
   }),
-  column.accessor((lead) => readinessLabel(lead.opportunity?.actionable), {
-    id: 'readiness', header: 'Estado',
-    cell: (info) => <span className={`state-label state-label--${info.getValue() === 'PRONTO' ? 'ready' : 'verify'}`}>{info.getValue()}</span>,
+  column.accessor((lead) => lead.identity?.status==='matched'?'Confirmada':lead.identity?.status==='probable_match'?'Provável':'Incerta', {
+    id: 'readiness', header: 'Identidade',
+    cell: (info) => <span className={`state-label state-label--${info.getValue() === 'Confirmada' ? 'ready' : 'verify'}`}>{info.getValue()}</span>,
   }),
   column.accessor((lead) => lead.contact?.phone ?? '', {
     id: 'phone', header: 'Telefone',

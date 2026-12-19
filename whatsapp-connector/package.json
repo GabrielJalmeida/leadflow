@@ -1,0 +1,1 @@
+{"name":"leadflow-whatsapp-local","private":true,"version":"1.0.0","engines":{"node":">=22"},"scripts":{"start":"node index.cjs","test":"node --test test.cjs"},"dependencies":{"whatsapp-web.js":"1.34.8","qrcode":"1.5.4"}}

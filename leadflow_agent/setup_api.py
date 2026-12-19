@@ -70,8 +70,8 @@ class PreferencesInput(BaseModel):
 
 class DataChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    mode: Literal["move", "restore"]
-    path: str = Field(min_length=1, max_length=2048)
+    mode: Literal["move", "restore", "new", "select"]
+    path: str = Field(default="", max_length=2048)
 
 
 def _operation_error(exc: Exception) -> HTTPException:
@@ -330,7 +330,7 @@ def backup_data() -> dict:
 @router.post("/data-change")
 def choose_data(payload: DataChange) -> dict:
     try:
-        if payload.mode == "restore":
+        if payload.mode in {"restore", "select"}:
             from .local_installation import local_path
             if sqlite_metadata(local_path(payload.path.strip()))["schema"] > DB_SCHEMA_VERSION:
                 raise InstallationError("O banco foi criado em uma versão mais recente do LeadFlow.")

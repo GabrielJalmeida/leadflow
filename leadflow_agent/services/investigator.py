@@ -175,7 +175,8 @@ class LeadInvestigator:
             not lead.website
             and lead.website_status == WebsiteStatus.UNKNOWN
             and website_searches >= 1
-            and result.searches_used >= 2
+            and len(search_batches) >= 2
+            and not result.errors
             and saw_safe_identity
             and not saw_ambiguous_website
         ):
@@ -232,6 +233,11 @@ def build_investigation_queries(lead: Lead, goal: SearchGoal) -> list[tuple[str,
         handle = _social_handle(lead.socials[0])
         if handle:
             queries.append((f'"{handle}" "{locality}"', "social"))
+
+    # If a business already has a phone and address but no social handle, the
+    # old planner emitted just one query, making NOT_FOUND impossible by design.
+    if not lead.website and lead.website_status == WebsiteStatus.UNKNOWN and len(queries) < 2:
+        queries.append((f"{base} página empresa domínio presença digital", "website"))
 
     # Fully populated leads still deserve no extra API calls.
     return list(dict.fromkeys(queries))

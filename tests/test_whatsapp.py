@@ -68,6 +68,37 @@ class WhatsAppTests(unittest.TestCase):
             tasks.conn.execute("UPDATE whatsapp_outbox SET send_after=0")
         WhatsAppWorker.run_once(Settings.load(), WhatsAppConfig.load(), sender or self.deliver)
 
+    def test_pause_cancels_responses_and_does_not_replay_after_resume(self):
+        self.preferences()
+        path="/api/v1/autopilot/control"
+        self.assertEqual(self.client.post(self.autopilot+"/start-whatsapp",json={}).status_code,200)
+        self.message("q1","Quanto custa?")
+        self.assertTrue(self.client.put(path,json={"paused":True}).json()["paused"])
+        self.message("q2","Tenho interesse")
+        self.flush()
+        self.assertFalse(self.client.put(path,json={"paused":False}).json()["paused"])
+        self.flush()
+        self.assertFalse(self.deliveries)
+        self.assertTrue(self.client.get(self.whatsapp).json()["paused"])
+
+    def test_queue_confirm_keeps_message_and_daily_limit(self):
+        cap="/api/v1/autopilot/contact-cap"
+        self.assertEqual(self.client.put(cap,json={"limit":0}).status_code,422)
+        self.assertEqual(self.client.put(cap,json={"limit":1}).status_code,200)
+        self.assertEqual(self.client.post(f"/api/v1/leads/{self.key}/queue",json={}).status_code,200)
+        self.assertEqual(self.client.post(self.autopilot+"/start-whatsapp",json={}).status_code,200)
+        self.assertEqual(self.client.get("/api/v1/queue").json()["count"],1)
+        data={"action":"sent","sent_verified":True,"message":"Olá, teste","revision":1}
+        response=self.client.post(self.autopilot,json=data)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(self.client.post(self.autopilot,json=data).status_code,409)
+        queue=self.client.get("/api/v1/queue").json()
+        self.assertEqual(queue["count"],0)
+        self.assertEqual(queue["usage"],dict(limit=1,reserved=0,sent=1))
+        with closing(TaskStore(self.env["LEADFLOW_DB"])) as tasks:
+            self.assertEqual(tasks.conn.execute("SELECT note FROM lead_interactions WHERE outcome='sent'").fetchone()[0],"Olá, teste")
+        self.assertIn("Limite",self.client.post(self.autopilot+"/start-whatsapp",json={}).text)
+
     def test_reply_only_for_linked_lead_and_deduplicates_webhook(self):
         self.preferences()
         test = self.client.get("/webhooks/whatsapp", params={
@@ -139,3 +170,50 @@ class WhatsAppTests(unittest.TestCase):
         self.flush(uncertain)
         self.assertEqual(len(self.deliveries), 1)
         self.assertIn("Conferir envio", self.client.get(self.whatsapp).json()["notice"])
+
+    def test_campaign_policy_does_not_use_draft_policy(self):
+        base = '/api/v1/autopilot'
+        saved = self.client.put(base + '/mission-policy', json={'tavily': 3, 'gemini': 0})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        snapshot = self.client.get(base + '/agency').json()
+        self.assertEqual(snapshot['budget']['policy']['tavily'], 3)
+        self.assertEqual(snapshot['budget']['policy']['gemini'], 0)
+
+    def test_project_terms_and_private_notes_stay_out_of_public_site(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        self.preferences()
+        root = '/api/v1/autopilot/projects'
+        path = root + '/client/' + self.key
+        offer = dict(revision=0, title='Página única', terms='Apresentação comercial',
+                     price='R$ 99', deadline='A combinar', contextual=True)
+        self.assertEqual(self.client.put(root + '/offer', json=offer).status_code, 200)
+        self.assertEqual(self.client.put(root + '/offer', json=offer).status_code, 409)
+        self.client.post(self.autopilot + '/start-whatsapp', json={})
+        for i, text in enumerate(['Quanto custa? Já tenho domínio.', 'Tenho interesse',
+                                  'Quero vender mais', 'Vendo bolos']):
+            self.message('msg-' + str(i), text)
+            self.flush()
+        self.assertEqual(len(self.deliveries), 4)
+        detail = self.client.get(path).json()
+        self.assertIn('goal', detail['hints'])
+        self.assertIn('services', detail['hints'])
+        self.assertEqual(detail['events'][0]['data']['offer_version'], 1)
+        brief = dict(detail['brief'], approved=True, services='Bolos', goal='Pedidos',
+                     concept='Confeitaria', objections='anotação privada', offer=1)
+        self.assertEqual(self.client.put(path + '/brief', json=brief).status_code, 200)
+        self.assertEqual(self.client.put(path + '/brief', json=brief).status_code, 409)
+        page = dict(revision=1, job_revision=0, headline='Bolos especiais', intro='Confeitaria artesanal.',
+                    services='Doces\nBolos <script>', phone='5513999999999', palette='forest', confirmed=True)
+        result = self.client.post(path + '/site', json=page)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(self.client.post(path + '/site', json=page).status_code, 409)
+        self.assertEqual(self.client.get(path + '/delivery/1').status_code, 409)
+        url = '/api/v1/autopilot/production/requests/' + result.json()['job'] + '/artifacts/1'
+        with ZipFile(BytesIO(self.client.get(url).content)) as archive:
+            self.assertEqual(archive.namelist(), ['index.html'])
+            html = archive.read('index.html').decode()
+            self.assertNotIn('anotação privada', html)
+            self.assertNotIn('<script>', html)
+            self.assertIn('wa.me', html)

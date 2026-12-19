@@ -1,0 +1,182 @@
+[
+  {
+    "id": "beauty-original-1",
+    "category": "beauty",
+    "file": "beauty-original-1.jpg",
+    "title": "Estúdio Aurora — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "1302a9dbaabc40427d2f25dfb6914e2ad424b92455086660a3fb7d75b027c63e"
+  },
+  {
+    "id": "beauty-original-2",
+    "category": "beauty",
+    "file": "beauty-original-2.jpg",
+    "title": "Estúdio Aurora — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "eb328eceb56d47070c5085438a2672865dc51fe240dba29604c5ad9740723160"
+  },
+  {
+    "id": "barber-original-1",
+    "category": "barber",
+    "file": "barber-original-1.jpg",
+    "title": "Ofício Barber — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "85771287f504c54b1d26420b36c518e2a8117125b303257194b212c90cb4fa2c"
+  },
+  {
+    "id": "barber-original-2",
+    "category": "barber",
+    "file": "barber-original-2.jpg",
+    "title": "Ofício Barber — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "a4ed219cb8c7db459093fc2982e3fca74192e5de1ffc981bb3108fdf3c283b92"
+  },
+  {
+    "id": "barber-original-3",
+    "category": "barber",
+    "file": "barber-original-3.jpg",
+    "title": "Ofício Barber — conceito original 3",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "fd8197f544688b3bf46beb5ed80047334de980ae37a25c3d726174f5425033b8"
+  },
+  {
+    "id": "toys-original-1",
+    "category": "toys",
+    "file": "toys-original-1.jpg",
+    "title": "Fio & Afeto — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "5f2d4f631d7c466258e1ecaeb47bf0cababab643f9f040594221f7693aa09224"
+  },
+  {
+    "id": "toys-original-2",
+    "category": "toys",
+    "file": "toys-original-2.jpg",
+    "title": "Fio & Afeto — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "2d4c3a3c142a775014bdd07766dc47d421d17b929d6d12db7d709bdca9f15ee9"
+  },
+  {
+    "id": "produce-original-1",
+    "category": "produce",
+    "file": "produce-original-1.jpg",
+    "title": "Verde da Terra — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "6b2b18212d0dd4ea7c6b09de2d0caa033d44634f74f74e076ea41ade0d705a56"
+  },
+  {
+    "id": "produce-original-2",
+    "category": "produce",
+    "file": "produce-original-2.jpg",
+    "title": "Verde da Terra — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "94979f338ed50f15b6ada9acfb9e8b160cbaa6d3fe82dd5a621a07f8388fdd31"
+  },
+  {
+    "id": "produce-original-3",
+    "category": "produce",
+    "file": "produce-original-3.jpg",
+    "title": "Verde da Terra — conceito original 3",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "cbd8519815eefa92fe7f25f395bcd2fc9eaa72b911b264a10113450231f77fab"
+  },
+  {
+    "id": "produce-original-4",
+    "category": "produce",
+    "file": "produce-original-4.jpg",
+    "title": "Verde da Terra — conceito original 4",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "6b2b18212d0dd4ea7c6b09de2d0caa033d44634f74f74e076ea41ade0d705a56"
+  },
+  {
+    "id": "bakery-original-1",
+    "category": "bakery",
+    "file": "bakery-original-1.jpg",
+    "title": "Casa da Massa — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "345fd571bba1674b0aeeec02c0e2b3e29583a093c0f05abb8169fff683ea2515"
+  },
+  {
+    "id": "bakery-original-2",
+    "category": "bakery",
+    "file": "bakery-original-2.jpg",
+    "title": "Casa da Massa — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "c8e8e424dcfaa95e8cd2f3c71d29a309d7cd232f2936617357c3a3b756158116"
+  },
+  {
+    "id": "bakery-original-3",
+    "category": "bakery",
+    "file": "bakery-original-3.jpg",
+    "title": "Casa da Massa — conceito original 3",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "79c94dc6ae613f0c08b883697dec09a3d66be89a3d673ca2631c1eccc75f11be"
+  },
+  {
+    "id": "bakery-original-4",
+    "category": "bakery",
+    "file": "bakery-original-4.jpg",
+    "title": "Casa da Massa — conceito original 4",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "345fd571bba1674b0aeeec02c0e2b3e29583a093c0f05abb8169fff683ea2515"
+  },
+  {
+    "id": "auto-original-1",
+    "category": "auto",
+    "file": "auto-original-1.jpg",
+    "title": "Linha Motor — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "2143571692af09d0b60776a1c78811c0584b302103baa22df34e32388c7a1c17"
+  },
+  {
+    "id": "auto-original-2",
+    "category": "auto",
+    "file": "auto-original-2.jpg",
+    "title": "Linha Motor — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "4aa3de5d867f7a86e570742f076c963c835d0e36de508b9498b319f0699ecc5f"
+  },
+  {
+    "id": "auto-original-3",
+    "category": "auto",
+    "file": "auto-original-3.jpg",
+    "title": "Linha Motor — conceito original 3",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "02dba9c0e8db6240d6b904cecd155a69c728a22f029dece065091a85eecebe57"
+  },
+  {
+    "id": "professional-original-1",
+    "category": "professional",
+    "file": "professional-original-1.jpg",
+    "title": "Ateliê Norte — conceito original 1",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "76c573303fe2579ef04a00f3886f4c745cd5b4aa9d0931a5a3d786994f969b57"
+  },
+  {
+    "id": "professional-original-2",
+    "category": "professional",
+    "file": "professional-original-2.jpg",
+    "title": "Ateliê Norte — conceito original 2",
+    "source": "LeadFlow original illustrative reference",
+    "summary": "Conceito fictício e autoral, fotografia ilustrativa gerada para o projeto; observar hierarquia, composição, contraste, relevância e CTA.",
+    "sha256": "fcd2e774d48995d53715d78d0c6b62821686e63d318afb6447dfd0f14cab3a89"
+  }
+]

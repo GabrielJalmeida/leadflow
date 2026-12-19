@@ -20,7 +20,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .autopilot.api import router as autopilot_router
 from .autopilot.worker import AutomationWorker
+from .autopilot.director import Director
 from .autopilot.whatsapp import WhatsAppWorker
+from .autopilot.wa_tunnel import tunnel
 from .autopilot.whatsapp_api import router as whatsapp_router
 from .config import Settings
 from .contact import DEFAULT_CONTACT_TEMPLATE, build_whatsapp_url, render_contact_template, resolve_contact_route
@@ -336,6 +338,17 @@ class SearchRunManager:
                 record.finished_at = _utc_now()
             return
 
+        if self._runner is None and execution.db_run_id:
+            from contextlib import closing
+            import logging
+            from .autopilot.store import TaskStore
+            from .autopilot.prospecting import ProspectingStore
+            try:
+                with closing(TaskStore(Settings.load().db_path)) as tasks:
+                    ProspectingStore(tasks).evaluate_run(execution.db_run_id)
+            except Exception:
+                # A saved search remains available if the complementary assessment fails.
+                logging.getLogger(__name__).warning("Avaliação comercial pendente para pesquisa %s",execution.db_run_id)
         run_contract = execution.contract.get("run") or {}
         final_status = str(run_contract.get("status") or "completed")
         with self._lock:
@@ -431,14 +444,25 @@ def create_app(*, manager: SearchRunManager | None = None, automation_worker: Au
     manager = manager or SearchRunManager()
     automation_worker = automation_worker or AutomationWorker()
     whatsapp_worker = WhatsAppWorker()
+    from .autopilot.local_wa import bridge, router as local_wa_router
 
     @asynccontextmanager
     async def lifespan(app):
         automation_worker.start(lambda: not getattr(app.state, "database_error", None))
         whatsapp_worker.start(lambda: not getattr(app.state, "database_error", None))
+        app.state.director.start(lambda: not getattr(app.state, "database_error", None))
         try:
+            if getattr(app.state, "local_port", None) and not getattr(app.state, "database_error", None):
+                try:
+                    bridge.restore(app.state.local_port)
+                except Exception:
+                    # The optional connector must never prevent the desktop from opening.
+                    bridge.startup_error("setup")
             yield
         finally:
+            tunnel.stop()
+            app.state.director.shutdown()
+            bridge.close(shutdown=True)
             whatsapp_worker.shutdown()
             automation_worker.shutdown()
             manager.shutdown()
@@ -450,9 +474,11 @@ def create_app(*, manager: SearchRunManager | None = None, automation_worker: Au
         redoc_url=None,
     )
     app.state.run_manager = manager
+    app.state.director = Director()
     app.include_router(setup_router)
     app.include_router(autopilot_router)
     app.include_router(whatsapp_router)
+    app.include_router(local_wa_router)
 
     @app.exception_handler(InstallationError)
     async def installation_error(request: Request, exc: InstallationError) -> Response:
@@ -460,7 +486,7 @@ def create_app(*, manager: SearchRunManager | None = None, automation_worker: Au
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> Response:
-        if request.url.path.startswith("/api/v1/setup/"):
+        if request.url.path.startswith(("/api/v1/setup/", "/api/v1/whatsapp/connection")):
             return JSONResponse(status_code=422, content={"detail": "Confira os valores informados na configuração."})
         return await request_validation_exception_handler(request, exc)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", "[::1]"])
@@ -679,7 +705,14 @@ def create_app(*, manager: SearchRunManager | None = None, automation_worker: Au
         store = LeadStore(Settings.load().db_path)
         try:
             items = store.list_queue()
-            return {"items": items, "count": len(items)}
+            decisions={k:{"score":score,"reason":reason} for k,score,reason in store.conn.execute("""
+                SELECT a.lead_key,a.score,a.explanation FROM agency_candidates a
+                JOIN agency_cycles c ON a.cycle_id=c.id JOIN agency_missions m ON c.mission_id=m.id
+                JOIN contact_queue q ON q.lead_key=a.lead_key
+                WHERE q.status='queued' AND json_extract(m.spec,'$.auto_queue')=1""")}
+            for item in items:
+                item["triage"]=decisions.get(item["lead_key"])
+            return {"items": items, "count": len(items), "usage":store.contact_usage()}
         finally:
             store.close()
 
