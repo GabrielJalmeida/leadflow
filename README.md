@@ -13,7 +13,7 @@
 ![Architecture](https://img.shields.io/badge/architecture-local--first-informational)
 ![BYOK](https://img.shields.io/badge/providers-BYOK-blueviolet)
 
-**Candidate version:** `v0.2.0-alpha.10 / C0–C1 stabilization` (`0.2.0a10` package version; Alpha validation, not Beta)
+**Candidate version:** `v0.2.0-alpha.11 / C0–C3 candidate` (`0.2.0a11` package version; Alpha validation, not Beta)
 
 **Current focus:** local agent-driven digital agency, evidence-based prospecting, WhatsApp recovery and quality-gated site previews
 
@@ -151,7 +151,7 @@ Traditional lead scrapers often optimize for quantity. LeadFlow is being built a
 
 ## Project status
 
-LeadFlow is a **local-first alpha** with a React/TypeScript workspace, local FastAPI API and Windows packaging workflow. This candidate is based on v14.12 (Python package 0.2.0a10), including the agent office, local QR and official Cloud API integration, authorized contact automation, sales agent, quality review and Netlify preview delivery. The latest test report covers simulated transport and provider scenarios; it does not verify the user's live WhatsApp, Gemini or Netlify credentials or a newly built Windows executable.
+LeadFlow is a **local-first alpha** with a React/TypeScript workspace, local FastAPI API and Windows packaging workflow. This candidate is based on v14.12 (Python package 0.2.0a11), including the agent office, local QR and official Cloud API integration, authorized contact automation, sales agent, quality review and Netlify preview delivery. Explicit inbound site inquiries (including new numbers) can initiate local-channel sales without a previous search; unrelated messages remain excluded. Preview production runs separately from transport, and visual review now also requires an explicit aesthetic score of 8/10 and shares the Gemini daily budget. See [C2–C3 validation](docs/CONCLUSAO_C2_C3.md). The latest test report covers simulated transport and provider scenarios; it does not verify the user's live WhatsApp, Gemini or Netlify credentials or a newly built Windows executable.
 
 The validation work exists to answer two separate questions:
 

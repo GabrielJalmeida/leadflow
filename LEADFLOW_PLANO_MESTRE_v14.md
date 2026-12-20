@@ -153,3 +153,8 @@ A edição pública mantém a v14.12, os testes, as licenças e o plano atual. N
 ## Registro de conclusão C0–C1 — 20/12/2026
 
 Candidata Alpha 0.2.0a10, baseada na v14.12 e na calibração de skills C3. O objetivo vigente é estabilizar o fluxo atual antes de ampliar o produto. C0/C1 foram implementadas e exercitadas em ambiente isolado; confirmação do Windows, sessões e três missões reais permanece pendente. A01 corrigido, seleção/restauração do banco protegida e deduplicação por histórico de contato. Sem nova migração, integração ou alteração de oferta/cotas. Próxima porta de engenharia: C2 (entrada de novos interessados, negociação e handoff), condicionada ao plano de validação. Consultar [registro C0–C1 e casos de aceitação](docs/CONCLUSAO_C0_C1.md). Não declarar Beta antes de C0–C5.
+
+
+## Registro C2–C3 — 20/12/2026
+
+Candidata 0.2.0a11, escopo congelado. Entrada espontânea comercial aceita pedido explícito sem busca e sem cota de prospecção; saudações pessoais não entram. Produção de prévias separada do transporte; auditoria estética >=8/10 e evidência vinculada aos hashes, cota diária compartilhada. Não alterar identidade, oferta, credenciais ou banco. Evidência e pendências em [CONCLUSAO_C2_C3.md](docs/CONCLUSAO_C2_C3.md). Homologação real Windows, segundo celular, Gemini/Netlify (quando autorizados), três prévias avaliadas por pessoa e piloto continuam condições para Beta.

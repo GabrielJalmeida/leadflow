@@ -6,6 +6,15 @@ const crypto = require('node:crypto')
 const QR = require('qrcode')
 const phone = /^\d{8,15}$/
 const recent = at => Number.isFinite(at) && Date.now()/1000-at<86400 && at<=Date.now()/1000+900
+function commercialRequest(body) {
+  if (typeof body !== 'string') return false
+  const t=body.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x00-\x7F]/g,'').trim().replace(/\s+/g,' ')
+  if (!t || t.length>1000 || /\b(pare|parar|remov[ae]|retire|exclua|apague|sair|cancele|chega|nao obrigado|nao obrigada|nao (?:mande|envie|quero|desejo|preciso|tenho interesse)|me tire|me exclua|me deixe em paz|sem interesse|nao estou interessad[oa]|nao precisamos|ja (?:tenho|temos) (?:um )?site|nao (?:me )?interessa)\b/.test(t)) return false
+  if (['quero receber pelo whatsapp a proposta de site do gabriel por r$ 99','quero receber pelo whatsapp a proposta de criacao de site por r$ 99'].includes(t)) return true
+  return /\b(site|sites|pagina (?:web|online|de apresentacao|para (?:minha|nossa) empresa)|landing page)\b/.test(t)
+    && /\b(quero|queria|gostaria|preciso|precisamos|interesse|orcamento|quanto custa|qual (?:o )?(?:preco|valor)|voces (?:fazem|criam|desenvolvem)|podem (?:criar|fazer))\b/.test(t)
+    && !/\b(meu site (?:que )?(?:caiu|nao funciona)|ajuda com (?:o |meu )?site|entrar no site|acessar (?:o |um )?site|site da prefeitura|site de voces|qual (?:e )?o site|link do site|suporte|senha|login|cancelar|reembolso)\b/.test(t)
+}
 function sameBrazilPhone(a,b) {
   if (a===b) return true
   const [long,short]=a.length>b.length?[a,b]:[b,a]
@@ -23,6 +32,7 @@ function connector(client, token, callback) {
     owner = '',
     qr = '',
     busy = false,
+    rendering = false,
     watched = new Set(),
     lab = null,
     labRoute = null,
@@ -169,7 +179,7 @@ function connector(client, token, callback) {
           catch {}
           if (!pn && labRoute?.jid===m.from && safeLabPhone(labRoute.pn)) pn=labRoute.pn
         } else pn=phoneOf(m.from)
-        if (!pn) return
+        if (!pn || sameBrazilPhone(pn,owner)) return
         let number=pn
         if (safeLabPhone(pn)) {
           const challenge=lab.challenge && m.type==='chat' && m.body?.trim()===lab.challenge
@@ -193,10 +203,7 @@ function connector(client, token, callback) {
           }
         }
         // No unrelated chat data leaves the browser connector.
-        const requested = m.type === 'chat' && [
-          'quero receber pelo whatsapp a proposta de site do gabriel por r$ 99',
-          'quero receber pelo whatsapp a proposta de criação de site por r$ 99'
-        ].includes(m.body?.trim().toLowerCase())
+        const requested = m.type === 'chat' && /^[1-9][0-9]{9,14}$/.test(number) && recent(m.timestamp) && commercialRequest(m.body)
         if (!watched.has(number) && !requested) return
         if (watched.has(number) && pn===number && recent(m.timestamp) && number!==owner)
           verifiedRoutes.set(number,{jid:m.from,at:Date.now()})
@@ -219,7 +226,11 @@ function connector(client, token, callback) {
               ? m.body
               : '[Conteúdo não textual] ' + (m.body || ''),
         })
-        if (result?.enrolled) watched.add(number)
+        if (result?.enrolled) {
+          watched.add(number)
+          if (pn===number && recent(m.timestamp) && number!==owner)
+            verifiedRoutes.set(number,{jid:m.from,at:Date.now()})
+        }
       })
       .catch(() => { /* One failed event must not invalidate the browser session. */ })
   })
@@ -267,9 +278,9 @@ function connector(client, token, callback) {
       return reply(400)
     }
     if (req.url === '/render-preview') {
-      if (busy || !watched.has(data.number) || !Number.isSafeInteger(data.job) || data.job<1 ||
+      if (rendering || !watched.has(data.number) || !Number.isSafeInteger(data.job) || data.job<1 ||
           typeof data.html!=='string' || data.html.length>1500000) return reply(409)
-      busy=true
+      rendering=true
       let page
       try {
         page=await client.pupBrowser.newPage()
@@ -314,10 +325,10 @@ function connector(client, token, callback) {
           shots.push(await page.screenshot({type:'jpeg',quality:86,fullPage:true,encoding:'base64'}))
         }
         if(shots.some(x=>x.length>2500000)) return reply(422)
-        await page.close(); page=null; busy=false
+        await page.close(); page=null; rendering=false
         return reply(200,{desktop:shots[0],mobile:shots[1],metrics})
       } catch { return reply(422) }
-      finally { if(page) await page.close().catch(()=>{}); busy=false }
+      finally { if(page) await page.close().catch(()=>{}); rendering=false }
     }
     if (
       req.url !== '/send' ||

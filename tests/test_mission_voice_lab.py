@@ -554,7 +554,7 @@ def quality_mocks(monkeypatch):
         if role=="design":
             facts=__import__("json").loads(parts[0]["text"])["briefing"]
             return dict(headline=facts["products_services"].splitlines()[0].capitalize(),intro="Conheça o que oferecemos e consulte disponibilidade.",layout="editorial",palette="segment",type="serif",photo=True,items=facts["products_services"].splitlines(),differential=facts["differential"])
-        return dict(verdict="approve",critique="Composição profissional e fiel.",issues=[],**{k:94 for k in qa.DIMENSIONS})
+        return dict(verdict="approve",aesthetic=9,critique="Composição profissional e fiel.",issues=[],**{k:94 for k in qa.DIMENSIONS})
     monkeypatch.setattr(qa,"generate",generate)
     return render
 
@@ -879,3 +879,72 @@ def test_26_to_28_preserves_hosting_preference_and_pending_job(lab):
         assert t.conn.execute("SELECT count(*) FROM local_messages WHERE kind='preview' AND state='queued'").fetchone()[0]==1
         assert t.conn.execute("SELECT count(*) FROM local_preview_reviews").fetchone()[0]==0
         assert not t.conn.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_quality_explicit_esthetic_veto_and_shared_budget(lab,monkeypatch):
+    from leadflow_agent.autopilot import local_wa, preview_quality as qa, managed_sites
+    from unittest.mock import Mock
+    render=quality_mocks(monkeypatch)
+    original=qa.generate
+    def generate(settings,role,schema,parts):
+        result=original(settings,role,schema,parts)
+        if role=="quality": result["aesthetic"]=7
+        return result
+    monkeypatch.setattr(qa,"generate",generate)
+    remote=Mock()
+    monkeypatch.setattr(managed_sites,"api",remote)
+    b=local_wa.Bridge(); b.paused=False
+    transport=Mock(side_effect=lambda path,data: render() if path=="render-preview" else {})
+    monkeypatch.setattr(b,"call",transport)
+    with lab.tasks.transaction():
+        lab.test(NUMBER,commercial=True); sent(lab)
+        inbound(lab,"Quero uma prévia. Vendo ursinhos de pelúcia.",1200)
+    b.tick(OWNER)
+    row=lab.db.execute("SELECT * FROM local_preview_quality").fetchone()
+    assert row["state"]=="pending" and row["attempt"]==1
+    assert wa_agent.usage(lab.tasks)["calls"]==2
+    assert not any(call.args[0]=="send" for call in transport.call_args_list)
+    remote.assert_not_called()
+    with lab.tasks.transaction():
+        lab.db.execute("UPDATE local_preview_quality SET retry_at=0")
+        quota=wa_agent.usage(lab.tasks); quota["calls"]=19; wa_agent.write_value(lab.db,"usage",quota)
+    b.tick(OWNER)
+    row=lab.db.execute("SELECT * FROM local_preview_quality").fetchone()
+    assert row["state"]=="blocked" and row["attempt"]==1
+    assert wa_agent.usage(lab.tasks)["calls"]==19
+    assert lab.db.execute("SELECT 1 FROM local_attention WHERE kind='quality'").fetchone()
+
+
+def test_slow_preview_does_not_block_second_chat(lab,monkeypatch):
+    from leadflow_agent.autopilot import local_wa, preview_quality as qa
+    from threading import Event, current_thread
+    from unittest.mock import Mock
+    started,release=Event(),Event()
+    b=local_wa.Bridge(); b.paused=False
+    b.worker=current_thread() # exercise actual asynchronous runtime branch
+    monkeypatch.setattr("leadflow_agent.autopilot.local_queue.hours",lambda _:True)
+    monkeypatch.setattr(local_wa,"hours",lambda _:True)
+    monkeypatch.setattr(wa_agent,"preferences",lambda db:{"ai":False,"limit":20,"instructions":""})
+    def slow(q,job,render,**kwargs):
+        started.set()
+        assert release.wait(5)
+        qa.defer(q,job,"pending","Teste de produção lenta",delay=30)
+        return None
+    monkeypatch.setattr(qa,"prepare",slow)
+    transport=Mock(side_effect=lambda route,data: {"id":"second-chat-response"} if route=="send" else {})
+    monkeypatch.setattr(b,"call",transport)
+    other="5511981234567"
+    with lab.tasks.transaction():
+        lab.test(NUMBER,commercial=True); sent(lab)
+        inbound(lab,"Quero uma prévia. Vendo ursinhos de pelúcia.",1300)
+        lab.receive(other,"Quanto custa criar um site?", "second-chat",int(time.time()))
+    try:
+        b.tick(OWNER)
+        assert started.wait(3)
+        b.tick(OWNER)
+        assert any(c.args[0]=="send" and c.args[1]["number"]==other for c in transport.call_args_list)
+        assert lab.db.execute("SELECT state FROM local_messages WHERE provider_id='second-chat-response'").fetchone()[0]=="sent"
+    finally:
+        release.set()
+        if b.production_worker: b.production_worker.join(5)
+    assert not b.production_worker.is_alive()

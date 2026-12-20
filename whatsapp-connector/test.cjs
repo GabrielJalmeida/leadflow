@@ -86,7 +86,7 @@ test('pause at final authorization prevents dispatch', async (t) => {
 test('only explicit site request passes before enrollment', async t=>{
   const {client,events}=await setup(t)
   client.emit('ready')
-  const msg={from:number+'@c.us',type:'chat',timestamp:10,id:{_serialized:'msg'}}
+  const msg={from:number+'@c.us',type:'chat',timestamp:Math.floor(Date.now()/1000),id:{_serialized:'msg'}}
   client.emit('message',{...msg,body:'Conversa privada'})
   client.emit('message',{...msg,body:'Quero receber pelo WhatsApp a proposta de site do Gabriel por R$ 99'})
   await new Promise(r=>setImmediate(r))
@@ -288,4 +288,15 @@ test('commercial exact mapped LID and real recent incoming route recover lookup'
   assert.equal((await (await call('send',job)).json()).reason,'identity_mismatch')
   assert.equal(sent.length,2)
   assert.equal(events.filter(e=>e.route==='permit').length,2)
+})
+
+test('fresh explicit site inquiries enter without prior watch; unrelated chats do not', async t=>{
+  const {client,events}=await setup(t)
+  client.emit('ready')
+  const at=Math.floor(Date.now()/1000)
+  for (const [id,body] of [['hello','Oi, boa noite'],['support','Preciso recuperar a senha do site'],['reject','Não quero um site'],['ask','Quanto custa criar um site?'],['want','Olá, gostaria de um orçamento de site']]){
+    client.emit('message',{from:'5511988888888@c.us',fromMe:false,type:'chat',body,timestamp:at,id:{_serialized:id}})
+  }
+  for(let i=0;i<50&&events.length<2;i++) await new Promise(r=>setTimeout(r,20))
+  assert.deepEqual(events.map(e=>e.data.id),['ask','want'])
 })

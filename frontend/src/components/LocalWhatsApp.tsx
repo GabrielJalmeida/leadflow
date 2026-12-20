@@ -420,7 +420,7 @@ export function LocalWhatsApp() {
                 {site.payment_state==='awaiting_payment' && <b>Conferir pagamento · R$ 99 em Clientes</b>}
               </article>)}
               <strong>Propostas automáticas · criação de site por R$ 99</strong>
-              <p>O pedido enviado pelo próprio cliente pelo link abaixo inicia o atendimento se o número estiver qualificado em uma missão ativa. A fila precisa estar ativa para enviar. O agente envia a prévia no WhatsApp e acompanha o interesse. Quando houver aceite, você assume a conversa. A prévia só é enviada após aprovação visual e verificação do link HTTPS. Sem Netlify ativo, a tarefa aguarda; não é enviada uma imagem isolada.</p>
+              <p>Pedidos comerciais explícitos recebidos pelo WhatsApp iniciam atendimento mesmo sem busca anterior. Cumprimentos isolados e conversas pessoais não entram automaticamente. A fila e a agência precisam estar ativas para responder; os horários comerciais continuam valendo. O agente envia a prévia no WhatsApp e acompanha o interesse. Quando houver aceite, você assume a conversa. A prévia só é enviada após aprovação visual e verificação do link HTTPS. Sem Netlify ativo, a tarefa aguarda; não é enviada uma imagem isolada.</p>
               <button className="button" onClick={async()=>{
                 try{await navigator.clipboard.writeText('https://wa.me/'+d.owner+'?text='+encodeURIComponent(d.invite));setNotice('Link de pedido copiado.')}
                 catch{setNotice('Não foi possível copiar o link de pedido.')}

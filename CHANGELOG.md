@@ -1,3 +1,10 @@
+### C2–C3 — Candidata Alpha 0.2.0a11 · 20/12/2026
+
+- Atendimento receptivo local de pedidos comerciais explícitos, inclusive sem missão de busca; proteção de números, opt-outs e dados provisórios.
+- Produção e hospedagem de prévias em segundo plano, sem bloquear a fila de outras conversas elegíveis; sem transporte no produtor.
+- Auditoria estética explícita >=8/10, sete notas e evidência exata de imagem/HTML; cota Gemini compartilhada, sem envio de prévia incompleta.
+- Ensaios offline e roteiro de homologação C2/C3 em `docs/CONCLUSAO_C2_C3.md`. Alpha, não Beta. Banco esquema 28 preservado.
+
 ### C0–C1 — Candidata Alpha 0.2.0a10 · 20/12/2026
 
 - A base explicitamente selecionada nunca é substituída pela detecção de bancos legados. Troca/restauração exige retomada explícita da agência; backup e histórico são preservados.

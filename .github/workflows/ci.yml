@@ -25,3 +25,10 @@ jobs:
       - run: npm --prefix frontend run build
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/smoke_ui.py
+      - run: python scripts/smoke_previews.py
+        env:
+          PREVIEW_SHOTS: preview-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-evidence-c3
+          path: preview-evidence/

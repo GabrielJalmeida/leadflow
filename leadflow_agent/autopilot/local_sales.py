@@ -37,7 +37,10 @@ def preview_form(q, job):
     ).fetchone()[0]
     key = job["lead_key"]
     brief = sales_brief.read(q.db, job["number"])
-    name = q.tasks.leads.get_lead(key)["name"].strip() if key else sales_brief.business_label(brief,"Empresa de teste LeadFlow")
+    lead = q.tasks.leads.get_lead(key) if key else None
+    name = lead["name"].strip() if lead else sales_brief.business_label(brief,"Empresa de teste LeadFlow")
+    if name == "Contato recebido pelo WhatsApp":
+        name = sales_brief.business_label(brief,"Seu negócio")
     form = site_form(name, key or "test-leadflow", job["number"], services.replace(",", "\n"), brief=brief)
     return name, form
 
@@ -120,6 +123,15 @@ def respond(q, chat, body, mid, at):
         lead=q.tasks.leads.get_lead(chat["lead_key"]) or {}
         if lead.get("segment"):
             brief["known_segment"]=lead["segment"][:120]
+        if lead.get("name")=="Contato recebido pelo WhatsApp" and brief.get("name"):
+            import json
+            name=brief["name"].strip()
+            if re.fullmatch(r"[\w .,'&+()/–-]{2,80}",name) and not re.search(r"\d{5}",name):
+                row=db.execute("SELECT source_provider,payload_json FROM leads WHERE lead_key=?",(chat["lead_key"],)).fetchone()
+                if row and row["source_provider"]=="whatsapp_inbound":
+                    payload=json.loads(row["payload_json"]); payload["name"]=name
+                    db.execute("UPDATE leads SET name=?,payload_json=? WHERE lead_key=?",
+                               (name,json.dumps(payload,ensure_ascii=False),chat["lead_key"]))
     sales_brief.write(db,n,brief)
     voice=db.execute("SELECT 1 FROM local_voice WHERE provider_id=? AND state='transcribed'",(mid,)).fetchone()
     if sales_brief.purchase_intent(body) or re.fullmatch(

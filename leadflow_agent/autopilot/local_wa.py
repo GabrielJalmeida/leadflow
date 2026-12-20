@@ -121,6 +121,7 @@ class Bridge:
         self.view = dict(state="off", qr="", owner="")
         self.pending = None
         self.worker = None
+        self.production_worker = None
         self.reason = ""
         self.restore_thread = None
         self.shutdown_requested = threading.Event()
@@ -410,6 +411,50 @@ class Bridge:
                                 self.view = dict(state="error", owner="", qr="")
                     threading.Thread(target=reconnect, daemon=True).start()
 
+    def prepare_preview(self, q, job, owner, running):
+        tasks=q.tasks
+        if not running():
+            return None
+        # Old jobs which already published a different artifact cannot be reused.
+        old=tasks.conn.execute("SELECT 1 FROM local_preview_deploys WHERE job=?",(job["id"],)).fetchone()
+        qa=tasks.conn.execute("SELECT * FROM local_preview_quality WHERE job=?",(job["id"],)).fetchone()
+        if old and not preview_quality.approved_for_delivery(q,qa):
+            with tasks.transaction():
+                tasks.conn.execute("INSERT OR IGNORE INTO local_preview_quality(job) VALUES(?)",(job["id"],))
+            preview_quality.defer(q,job,"rejected","Prévia antiga sem aprovação visual. Solicite uma nova prévia ao agente.",alert=True)
+            return
+        result=preview_quality.prepare(q,job,lambda html:self.call("render-preview",dict(owner=owner,number=job["number"],job=job["id"],html=html)),running=running)
+        if not result:
+            return
+        url=preview_hosting.publish(q,job,result["html"],running=running)
+        if not url:
+            deploy=tasks.conn.execute("SELECT state,note FROM local_preview_deploys WHERE job=?",(job["id"],)).fetchone()
+            reason=(deploy["note"] if deploy and deploy["note"] else
+                    "Aguardando verificação HTTPS" if deploy else "Ative as prévias online e confira credenciais e limite mensal do Netlify")
+            failed=bool(deploy and deploy["state"]=="error")
+            preview_quality.defer(q,job,"approved",reason,delay=86400 if failed else 20,alert=failed or not deploy)
+            return
+        approved_image=result["image"]
+        job["body"]=local_sales.CAPTION+"\n\nVeja o site demonstrativo: "+url
+        with tasks.transaction():
+            tasks.conn.execute("UPDATE local_messages SET body=? WHERE id=? AND state='sending'",(job["body"],job["id"]))
+        return approved_image
+
+    def produce_in_background(self, owner, job, token, stop):
+        # Separate database connection; no message transport in this thread.
+        # The session epoch prevents work from a prior connection from sending.
+        with access() as tasks:
+            q=LocalQueue(tasks,owner)
+            running=lambda: self.token==token and self.stop is stop and not stop.is_set() and not self.paused and not tasks.agency_paused()
+            try:
+                self.prepare_preview(q,job,owner,running)
+            except Exception:
+                logging.getLogger(__name__).warning("Falha isolada na produção da prévia.")
+            finally:
+                if self.token==token and self.stop is stop:
+                    with tasks.transaction():
+                        tasks.conn.execute("UPDATE local_messages SET state='queued' WHERE id=? AND state='sending'",(job["id"],))
+
     def tick(self, owner):
         with access() as tasks:
             q = LocalQueue(tasks, owner)
@@ -437,13 +482,14 @@ class Bridge:
             with tasks.transaction():
                 commercial_time = hours(datetime.now()) and q.usage()["next"] <= time.time()
                 local_sales.schedule(q, commercial_time=commercial_time)
-                job = q.claim()
+                production_busy=bool(self.production_worker and self.production_worker.is_alive())
+                job = q.claim(skip_preview=production_busy)
                 if (
                     not job and commercial_time
                     and q.usage()["sent"] + q.usage()["reserved"] < q.usage()["limit"]
                 ):
                     local_sales.enroll_permissions(q)
-                    job = q.claim()
+                    job = q.claim(skip_preview=production_busy)
             if not job:
                 return
             local_sales.refine(q, job)
@@ -454,29 +500,25 @@ class Bridge:
             approved_image = None
             if job["kind"]=="preview":
                 running=lambda: not self.paused and not tasks.agency_paused() and not self.stop.is_set()
-                # Old jobs which already published a different artifact cannot be reused.
-                old=tasks.conn.execute("SELECT 1 FROM local_preview_deploys WHERE job=?",(job["id"],)).fetchone()
+                # Runtime production is independent of the transport loop.
+                # Already approved and verified content needs no remote work.
                 qa=tasks.conn.execute("SELECT * FROM local_preview_quality WHERE job=?",(job["id"],)).fetchone()
-                if old and not preview_quality.approved(qa):
+                deploy=tasks.conn.execute("SELECT * FROM local_preview_deploys WHERE job=?",(job["id"],)).fetchone()
+                ready=preview_quality.approved_for_delivery(q,qa) and deploy and deploy["state"]=="ready" and deploy["digest"]==qa["digest"]
+                if not ready and self.worker and self.worker.is_alive():
+                    if self.production_worker and self.production_worker.is_alive():
+                        with tasks.transaction():
+                            tasks.conn.execute("UPDATE local_messages SET state='queued' WHERE id=? AND state='sending'",(job["id"],))
+                        return
                     with tasks.transaction():
                         tasks.conn.execute("INSERT OR IGNORE INTO local_preview_quality(job) VALUES(?)",(job["id"],))
-                    preview_quality.defer(q,job,"rejected","Prévia antiga sem aprovação visual. Solicite uma nova prévia ao agente.",alert=True)
+                    self.production_worker=threading.Thread(target=self.produce_in_background,
+                        args=(owner,dict(job),self.token,self.stop),daemon=True)
+                    self.production_worker.start()
                     return
-                result=preview_quality.prepare(q,job,lambda html:self.call("render-preview",dict(owner=owner,number=job["number"],job=job["id"],html=html)),running=running)
-                if not result:
+                approved_image=self.prepare_preview(q,job,owner,running)
+                if not approved_image:
                     return
-                url=preview_hosting.publish(q,job,result["html"],running=running)
-                if not url:
-                    deploy=tasks.conn.execute("SELECT state,note FROM local_preview_deploys WHERE job=?",(job["id"],)).fetchone()
-                    reason=(deploy["note"] if deploy and deploy["note"] else
-                            "Aguardando verificação HTTPS" if deploy else "Ative as prévias online e confira credenciais e limite mensal do Netlify")
-                    failed=bool(deploy and deploy["state"]=="error")
-                    preview_quality.defer(q,job,"approved",reason,delay=86400 if failed else 20,alert=failed or not deploy)
-                    return
-                approved_image=result["image"]
-                job["body"]=local_sales.CAPTION+"\n\nVeja o site demonstrativo: "+url
-                with tasks.transaction():
-                    tasks.conn.execute("UPDATE local_messages SET body=? WHERE id=? AND state='sending'",(job["body"],job["id"]))
             # User preference: audio is transcribed, but every reply is text.
             audio = None
             if job["kind"] in {"reply","assist","initial","follow","test"}:

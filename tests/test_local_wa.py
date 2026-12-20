@@ -359,11 +359,10 @@ def test_legacy_offer_handoff_without_publication(qualified, monkeypatch):
         now = int(time.time())
         assert not q.claim()
         q.receive(c["number"], "oi", "a", now)
-        q.receive("5511988888888", INVITE, "b", now)
+        q.receive("5511988888888", "Olá!", "b", now)
         q.receive(c["number"], INVITE, "expired", now - 90000)
         assert not q.claim()
-        q.receive(c["number"], INVITE, "request", now)
-        q.receive(c["number"], INVITE, "request", now)
+        q.authorize(c["key"], c["number"], c["body"], "Pedido recebido pelo WhatsApp · histórico legado")
         q.db.execute("UPDATE local_messages SET body=body||? WHERE kind='initial'", (ACCEPT,))
         job = q.claim()
         assert job["kind"] == "initial" and ACCEPT in job["body"]
@@ -847,3 +846,60 @@ def test_real_voice_purchase_persists_handoff_and_never_charges(queue, monkeypat
     assert alerts[0]["kind"]=="purchase"
     assert client.post(BASE+"assumed",json={"number":n,"owner":q.owner}).is_success
     assert client.get(BASE+"attention").json()==[]
+
+
+@pytest.mark.parametrize("body", [
+    "Oi", "Boa noite", "Você tem o link do site?", "Quero ajuda com meu site que caiu",
+    "Não quero um site", "Preciso recuperar a senha do site", "Quero o site de vocês",
+])
+def test_new_inbound_ignores_unrelated(qualified, body):
+    q, _ = qualified
+    count = q.tasks.leads.count_leads()
+    with q.tasks.transaction():
+        q.receive("5511988888888",body,"unrelated",int(time.time()))
+        assert q.tasks.leads.count_leads()==count
+        assert not q.db.execute("SELECT 1 FROM local_messages").fetchone()
+
+
+@pytest.mark.parametrize("body", [
+    "Olá, quero um site para minha empresa", "Quanto custa criar um site?",
+    "Gostaria de um orçamento de site", "Você sabe se vocês fazem sites?",
+    "Quero receber pelo WhatsApp a proposta de criação de site por R$ 99",
+])
+def test_new_inbound_without_mission(qualified, body):
+    q, _ = qualified
+    number="5511988888888"
+    now=int(time.time())
+    count=q.tasks.leads.count_leads()
+    usage=q.usage()
+    with q.tasks.transaction():
+        q.receive(number,body,"expired-direct",now-90000)
+        assert q.tasks.leads.count_leads()==count
+        q.receive(number,body,"direct-request",now)
+        q.receive(number,body,"direct-request",now)
+        chat=q.db.execute("SELECT * FROM local_chats WHERE number=?",(number,)).fetchone()
+        assert chat and q.valid(chat)
+        lead=q.tasks.leads.get_lead(chat["lead_key"])
+        assert lead["website"]["status"]=="unknown" and lead["name"]=="Contato recebido pelo WhatsApp"
+        assert q.tasks.leads.count_leads()==count+1
+        assert q.ops.row(chat["lead_key"])["permission_reference"].endswith("direct-request")
+        assert q.db.execute("SELECT count(*) FROM local_messages WHERE kind='in'").fetchone()[0]==1
+        assert not q.db.execute("SELECT 1 FROM local_messages WHERE kind='initial'").fetchone()
+        job=q.claim()
+        assert job and job["number"]==number and job["kind"] in {"reply","assist"}
+        q.finish(job,"direct-reply")
+        assert q.usage()["sent"]==usage["sent"] and q.usage()["reserved"]==usage["reserved"]
+        q.receive(number,"PARE","direct-stop",now)
+        q.receive(number,"Quero um site","direct-again",now)
+        assert q.db.execute("SELECT state FROM local_chats WHERE number=?",(number,)).fetchone()[0]=="blocked"
+        assert not q.claim()
+
+
+def test_candidate_inbound_reuses_lead_without_initial(qualified):
+    q,c=qualified
+    count=q.tasks.leads.count_leads()
+    with q.tasks.transaction():
+        q.receive(c["number"],"Quero um site", "known-request",int(time.time()))
+        assert q.tasks.leads.count_leads()==count
+        assert q.db.execute("SELECT lead_key FROM local_chats").fetchone()[0]==c["key"]
+        assert not q.db.execute("SELECT 1 FROM local_messages WHERE kind='initial'").fetchone()

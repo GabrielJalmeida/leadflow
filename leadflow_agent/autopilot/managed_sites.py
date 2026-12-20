@@ -58,6 +58,9 @@ def prepare(tasks, key, number, services, mid, *, private=False, brief=None):
     ops = OperationsStore(tasks)
     lead = ops._lead(key)
     name = lead["name"].strip()
+    if name=="Contato recebido pelo WhatsApp":
+        from .sales_brief import business_label
+        name=business_label(brief or {},"Seu negócio")
     prod = ProductionStore(tasks)
     if prod._by_kind(key, "site", "real") or tasks.leads.get_proposal(key):
         raise TaskConflict("Material anterior preservado")

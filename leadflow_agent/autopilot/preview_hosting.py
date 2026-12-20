@@ -43,14 +43,14 @@ def publish(q, job, html, *, running=lambda: True):
     if not token or not preferences(db)["enabled"] or not safe_demo(html,job["number"]):
         return None
     digest=hashlib.sha256(html.encode()).hexdigest()
-    from .preview_quality import approved
+    from .preview_quality import approved_for_delivery
     quality=db.execute("SELECT * FROM local_preview_quality WHERE job=?",(job["id"],)).fetchone()
-    if not approved(quality) or quality["digest"]!=digest:
+    if not approved_for_delivery(q,quality) or quality["digest"]!=digest:
         return None
     ident=job["id"]
     number=job["number"]
     with tasks.transaction():
-        if not running() or not q.claim(ident):  # authorization, queue and time-window rechecked
+        if not running() or not q.claim(ident,production=True):  # authorization, queue and time-window rechecked
             return None
         old=db.execute("SELECT * FROM local_preview_deploys WHERE job=?",(ident,)).fetchone()
         if old:
@@ -101,7 +101,7 @@ def publish(q, job, html, *, running=lambda: True):
         site=managed_sites.api(token,"sites",json.dumps({"name":slug,"force_ssl":True}).encode(),"application/json")
         with tasks.transaction():
             db.execute("UPDATE local_preview_deploys SET site=?,state='deploying' WHERE job=?",(site,ident))
-            if not running() or not q.claim(ident):
+            if not running() or not q.claim(ident,production=True):
                 raise ValueError("interrupted")
         deploy=managed_sites.api(token,"sites/"+site+"/deploys",data,"application/zip")
         with tasks.transaction():

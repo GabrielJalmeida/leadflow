@@ -1,6 +1,6 @@
 [project]
 name = "leadflow-agent"
-version = "0.2.0a10"
+version = "0.2.0a11"
 description = "AI-assisted lead discovery and opportunity intelligence engine"
 readme = "README.md"
 requires-python = ">=3.11"

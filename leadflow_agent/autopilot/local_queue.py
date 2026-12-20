@@ -46,6 +46,22 @@ INVITE = "Quero receber pelo WhatsApp a proposta de criação de site por R$ 99"
 INVITES = {INVITE.casefold(),"quero receber pelo whatsapp a proposta de site do gabriel por r$ 99"}
 ACCEPT = "ACEITO SITE 99 | PUBLICAR | "
 
+# Keep this conservative filter in sync with the connector: no unrelated
+# personal messages or audio from unknown people are forwarded.
+def commercial_request(body):
+    text = unicodedata.normalize("NFKD", body.casefold()).encode("ascii", "ignore").decode()
+    text = " ".join(text.split())
+    if not text or len(text) > 1000 or refusal(body):
+        return False
+    if body.strip().casefold() in INVITES:
+        return True
+    subject = r"\b(site|sites|pagina (?:web|online|de apresentacao|para (?:minha|nossa) empresa)|landing page)\b"
+    intent = r"\b(quero|queria|gostaria|preciso|precisamos|interesse|orcamento|quanto custa|qual (?:o )?(?:preco|valor)|voces (?:fazem|criam|desenvolvem)|podem (?:criar|fazer))\b"
+    # Avoid questions about an existing site, links, support, or irrelevant website talk.
+    unrelated = r"\b(meu site (?:que )?(?:caiu|nao funciona)|ajuda com (?:o |meu )?site|entrar no site|acessar (?:o |um )?site|site da prefeitura|site de voces|qual (?:e )?o site|link do site|suporte|senha|login|cancelar|reembolso)\b"
+    return bool(re.search(subject,text) and re.search(intent,text) and not re.search(unrelated,text))
+
+
 
 def pitch(name, branch):
     return (
@@ -308,36 +324,59 @@ class LocalQueue:
             self.ops.record_event(job["lead_key"],"local_unreachable",{"reason":reason_text,"attempts":attempts},stamp(self.tasks.clock()))
 
     def enroll(self, number, body, mid, at):
-        # Only an explicit inbound request for this offer may enroll a new chat.
-        if (
-            body.strip().casefold() not in INVITES
-            or not 0 <= time.time() - at < 86400
-        ):
+        """A fresh, explicit customer inquiry is not an outbound research lead."""
+        at = received_time(at)
+        if (at is None or not commercial_request(body) or
+                not re.fullmatch(r"[1-9][0-9]{9,14}", number) or same_brazil_phone(number,self.owner)):
             return
-        if self.db.execute(
-            "SELECT 1 FROM local_messages WHERE provider_id=?", (mid,)
-        ).fetchone():
+        if self.db.execute("SELECT 1 FROM local_messages WHERE provider_id=?", (mid,)).fetchone():
             return
-        matches = [c for c in self.candidates() if c["number"] == number]
-        if len(matches) != 1:
+        # Never replace a linked/paused/blocked account or infer a different number.
+        if any(same_brazil_phone(number,r[0]) for r in self.db.execute("SELECT number FROM local_chats UNION SELECT recipient FROM whatsapp_threads")):
             return
-        c = matches[0]
-        lead = self.tasks.leads.get_lead(c["key"])
-        if lead["website"]["url"] or lead["website"]["status"] != "not_found":
+        matches=[]
+        for row in self.db.execute("SELECT lead_key,payload_json FROM leads"):
+            payload=json.loads(row["payload_json"])
+            route=resolve_contact_route({"location":{"country":payload.get("country")},
+                  "contact":{"phone":payload.get("phone"),"socials":payload.get("socials") or []}})
+            if route.whatsapp_number and same_brazil_phone(route.whatsapp_number,number):
+                if route.whatsapp_number!=number: return # ambiguous legacy representation, never guess
+                matches.append(row["lead_key"])
+        if len(matches)>1:
             return
-        if self.tasks.leads.get_proposal(c["key"]):
-            return
-        self.authorize(
-            c["key"], number, c["body"], "Pedido recebido pelo WhatsApp · " + mid
-        )
-        self.db.execute(
-            """INSERT INTO local_messages(number,kind,body,state,created,provider_id)
-            VALUES(?,'in',?,'received',?,?)""",
-            (number, body, at, mid),
-        )
-        self.db.execute(
-            "UPDATE local_chats SET authorized_at=? WHERE number=?", (at, number)
-        )
+        now=stamp(self.tasks.clock())
+        if matches:
+            key=matches[0]
+            lead=self.tasks.leads.get_lead(key)
+            if self.ops.row(key) or lead["lifecycle"]["status"] in ARCHIVED | {"won"}:
+                return
+        else:
+            from uuid import uuid4
+            from ..models import Lead
+            key="lead:"+uuid4().hex
+            provisional=Lead("Contato recebido pelo WhatsApp",country="",phone="+"+number,
+                             socials=["https://wa.me/"+number],source_provider="whatsapp_inbound")
+            payload={**provisional.to_dict(),"segment":None}
+            self.db.execute("""INSERT INTO leads(lead_key,name,phone,source_provider,payload_json,lifecycle_note)
+                VALUES(?,?,?,?,?,?)""",(key,provisional.name,provisional.phone,provisional.source_provider,
+                    json.dumps(payload,ensure_ascii=False),"Pedido comercial recebido; empresa e site ainda não verificados"))
+            lead=self.tasks.leads.get_lead(key)
+        # No artificial search run, no "site absent" evidence, no first-contact
+        # reservation or initial greeting. Record the real inbound reference.
+        reference="Pedido recebido pelo WhatsApp · "+mid
+        self.db.execute("""INSERT INTO commercial_orders(lead_key,revision,channel,permission_reference,website_review,
+             contact_state,payment_state,created_at,updated_at) VALUES(?,1,'whatsapp',?,'unknown','contacted','none',?,?)""",
+             (key,reference,now,now))
+        self.ops.record_event(key,"inbound_request",{"provider_id":mid,"source":"whatsapp_local"},now)
+        WhatsAppStore(self.tasks,WhatsAppConfig(phone_id="local:"+self.owner)).bind(lead,"web")
+        self.db.execute("INSERT INTO local_chats VALUES(?,?,?,'active',0,?)",(number,self.owner,key,at))
+        self.db.execute("""INSERT INTO local_messages(number,kind,body,state,created,provider_id)
+            VALUES(?,'in',?,'received',?,?)""",(number,body,at,mid))
+        chat=self.db.execute("SELECT * FROM local_chats WHERE number=?",(number,)).fetchone()
+        self.ops.receive_reply(lead,self.ops.row(key),body,now)
+        # Even if paused, retain the genuine request for later processing; the
+        # ordinary dispatch guard prevents any send until explicitly resumed.
+        local_sales.respond(self,chat,body,mid,at)
 
     def accept_offer(self, chat, at, mid, services):
         key = chat["lead_key"]
@@ -517,7 +556,7 @@ class LocalQueue:
             ).fetchone()
         )
 
-    def eligible(self, job, reserved=False):
+    def eligible(self, job, reserved=False, *, production=False):
         if job["kind"]=="preview_link":
             return False
         if job["lead_key"] is None:
@@ -533,7 +572,7 @@ class LocalQueue:
         u = self.usage()
         if (
             self.tasks.agency_paused()
-            or u["next"] > time.time()
+            or (not production and u["next"] > time.time())
             or not hours(datetime.now())
             or not self.valid(job)
         ):
@@ -579,7 +618,7 @@ class LocalQueue:
             is not None
         )
 
-    def claim(self, job_id=None):
+    def claim(self, job_id=None, *, skip_preview=False, production=False):
         rows = self.db.execute(
             """SELECT m.id,m.body,m.kind,m.created,c.* FROM local_messages m JOIN local_chats c
             ON c.number=m.number WHERE c.owner=? AND m.state=? AND (? IS NULL OR m.id=?)
@@ -587,6 +626,8 @@ class LocalQueue:
             (self.owner, "sending" if job_id else "queued", job_id, job_id),
         )
         for job in rows:
+            if (not job_id and skip_preview and job["kind"]=="preview") or (production and job["kind"]!="preview"):
+                continue
             if not job_id and self.db.execute("SELECT 1 FROM local_lookup_attempts WHERE job=? AND next_at>unixepoch()",(job["id"],)).fetchone():
                 continue
             if not job_id and job["kind"]=="preview":
@@ -606,7 +647,7 @@ class LocalQueue:
                     (job["id"],),
                 )
                 continue
-            if not self.eligible(job, job_id is not None):
+            if not self.eligible(job, job_id is not None, production=production):
                 continue
             if not job_id:
                 self.db.execute(
