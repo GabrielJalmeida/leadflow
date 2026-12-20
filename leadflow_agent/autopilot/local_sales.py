@@ -126,8 +126,7 @@ def respond(q, chat, body, mid, at):
         r"(?:quero fechar|aceito(?: o site| a proposta)?|fechado|vamos fechar)(?: por)? (?:r\$ *)?99(?:,00)?(?: reais)?",text):
         proof=db.execute("SELECT processed FROM local_messages WHERE number=? AND kind='preview' AND state='sent' ORDER BY id DESC LIMIT 1",(n,)).fetchone()
         if proof and proof[0] and at >= proof[0] and sale["phase"]=="preview":
-            if voice or not chat["lead_key"]:
-                attention.record(db,n,"purchase",mid,"Intenção de contratação por áudio: confira o original e assuma o fechamento." if voice else "Aceite de teste reconhecido. Nenhuma cobrança.",body)
+            attention.record(db,n,"purchase",mid,"Intenção de contratação por áudio: confira o original e assuma o fechamento." if voice else ("Cliente aceitou a proposta. Assuma o fechamento." if chat["lead_key"] else "Aceite de teste reconhecido. Nenhuma cobrança."),body)
             return handoff(q,chat,body,mid,sale["services"])
         attention.record(db,n,"purchase",mid,"Cliente demonstra intenção de contratar; a prévia ou os termos ainda precisam ser confirmados.",body)
         if chat["lead_key"]:

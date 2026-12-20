@@ -351,10 +351,9 @@ def test_upgrade_18_to_19(tmp_path, monkeypatch):
         assert next((tmp_path / "backups").glob("leadflow-pre-migracao*.sqlite3"))
 
 
-def test_autonomous_payment(qualified, monkeypatch):
+def test_legacy_offer_handoff_without_publication(qualified, monkeypatch):
     from leadflow_agent.autopilot.local_queue import INVITE, ACCEPT
-    import json
-
+    from leadflow_agent.autopilot.managed_sites import advance
     q, c = qualified
     with q.tasks.transaction():
         now = int(time.time())
@@ -365,72 +364,22 @@ def test_autonomous_payment(qualified, monkeypatch):
         assert not q.claim()
         q.receive(c["number"], INVITE, "request", now)
         q.receive(c["number"], INVITE, "request", now)
-        # Existing v13 offers explicitly included publication.
-        q.db.execute(
-            "UPDATE local_messages SET body=body||? WHERE kind='initial'", (ACCEPT,)
-        )
+        q.db.execute("UPDATE local_messages SET body=body||? WHERE kind='initial'", (ACCEPT,))
         job = q.claim()
         assert job["kind"] == "initial" and ACCEPT in job["body"]
         q.finish(job, "first")
-        q.receive(c["number"], "sim", "yes", int(time.time()))
+        for _ in range(2):
+            q.receive(c["number"], ACCEPT + "Cortes, Barba", "yes-explicit", int(time.time()))
         assert q.ops.row(c["key"])["payment_state"] == "none"
-        q.receive(
-            c["number"], ACCEPT + "Cortes, Barba", "yes-explicit", int(time.time())
-        )
-        q.receive(
-            c["number"], ACCEPT + "Cortes, Barba", "yes-explicit", int(time.time())
-        )
-        assert q.ops.row(c["key"])["payment_state"] == "none"
-        assert (
-            q.db.execute("SELECT state FROM managed_sites").fetchone()[0] == "prepared"
-        )
-    from leadflow_agent.autopilot.managed_sites import advance
-    from io import BytesIO
-    from zipfile import ZipFile
-
+        assert not q.db.execute("SELECT 1 FROM managed_sites").fetchone()
+        assert q.db.execute("SELECT state FROM local_chats").fetchone()[0] == "human"
+        assert q.db.execute("SELECT phase FROM local_sales").fetchone()[0] == "closed"
+        assert q.db.execute("SELECT count(*) FROM local_attention WHERE kind='purchase'").fetchone()[0] == 1
+        assert q.db.execute("SELECT count(*) FROM commercial_order_events WHERE kind='sale_handoff'").fetchone()[0] == 1
     monkeypatch.setenv("LEADFLOW_NETLIFY_TOKEN", "fake-only")
-    with (
-        patch(
-            "leadflow_agent.autopilot.managed_sites.api",
-            side_effect=["site-id", "deploy-id"],
-        ) as api,
-        patch("leadflow_agent.autopilot.managed_sites.verify", return_value=True),
-    ):
+    with patch("leadflow_agent.autopilot.managed_sites.api") as api:
         advance(q.tasks)
-        advance(q.tasks)
-        assert api.call_args.args[1] == "sites/site-id/deploys"
-        with ZipFile(BytesIO(api.call_args.args[2])) as package:
-            assert package.namelist() == ["index.html"]
-            assert b"Cortes" in package.read("index.html")
-        assert q.ops.row(c["key"])["payment_state"] == "none"
-        with q.tasks.transaction():
-            q.db.execute("UPDATE managed_sites SET updated=0")
-        advance(q.tasks)
-        advance(q.tasks)
-        assert api.call_count == 2
-        order = q.ops.row(c["key"])
-        assert order["payment_state"] == "awaiting_payment"
-        assert json.loads(order["proposal_json"])["amount_minor"] == 9900
-        assert (
-            q.db.execute(
-                "SELECT count(*) FROM commercial_order_events WHERE kind='accept'"
-            ).fetchone()[0]
-            == 1
-        )
-        assert not q.db.execute(
-            "SELECT 1 FROM local_messages WHERE state='queued'"
-        ).fetchone()
-        assert not order["payment_reference"]
-        q.ops.run(
-            c["key"],
-            order["revision"],
-            "payment",
-            dict(reference="teste123", amount_minor=9900),
-        )
-        assert (
-            q.db.execute("SELECT count(*) FROM commercial_deployments").fetchone()[0]
-            == 1
-        )
+        api.assert_not_called()
 
 
 def test_no_assumed_acceptance(queue):
@@ -447,26 +396,29 @@ def test_no_assumed_acceptance(queue):
         assert q.ops.row(job["lead_key"])["payment_state"] == "none"
 
 
-def test_no_charge_without_verified_site(queue, monkeypatch):
-    from leadflow_agent.autopilot.local_queue import ACCEPT
-    from leadflow_agent.autopilot.managed_sites import advance
-
+@pytest.mark.parametrize("old_state", ["prepared", "created", "checking", "working", "uncertain"])
+def test_legacy_publication_stops_preserving_history(queue, monkeypatch, old_state):
+    from leadflow_agent.autopilot.managed_sites import advance, prepare
     q = queue
     with q.tasks.transaction():
-        q.db.execute(
-            "UPDATE local_messages SET body=body||? WHERE kind='initial'", (ACCEPT,)
-        )
         job = q.claim()
         q.finish(job, "first")
-        q.receive(job["number"], ACCEPT + "Cortes", "accept", int(time.time()))
+        q.receive(job["number"], "Quero ver a prévia", "accept", int(time.time()))
+        # Construct the persisted state generated by the old release.
+        prepare(q.tasks, job["lead_key"], job["number"], "Cortes", "accept")
+        q.stop(job["number"], "building")
+        q.db.execute("UPDATE managed_sites SET state=?,site='site-id',deploy='deploy-id'", (old_state,))
+        q.db.execute("INSERT OR REPLACE INTO app_settings(key,value_json) VALUES('agency_paused','true')")
     monkeypatch.setenv("LEADFLOW_NETLIFY_TOKEN", "fake")
-    with patch(
-        "leadflow_agent.autopilot.managed_sites.api", side_effect=TimeoutError
-    ) as api:
+    with patch("leadflow_agent.autopilot.managed_sites.api") as api, patch("leadflow_agent.autopilot.managed_sites.verify") as verify:
         advance(q.tasks)
         advance(q.tasks)
-        assert api.call_count == 1
-    assert q.db.execute("SELECT state FROM managed_sites").fetchone()[0] == "uncertain"
+        api.assert_not_called()
+        verify.assert_not_called()
+    saved = q.db.execute("SELECT * FROM managed_sites").fetchone()
+    assert (saved["state"], saved["site"], saved["deploy"]) == ("uncertain", "site-id", "deploy-id")
+    assert q.db.execute("SELECT state FROM local_chats").fetchone()[0] == "human"
+    assert q.db.execute("SELECT count(*) FROM local_attention WHERE kind='purchase'").fetchone()[0] == 1
     assert q.ops.row(job["lead_key"])["payment_state"] == "none"
 
 

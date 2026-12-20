@@ -134,6 +134,13 @@ def prioritize(tasks, cycle, mission):
         occupied = set()
         if mission.auto_queue:
             occupied.update(r[0] for r in db.execute("SELECT recipient FROM whatsapp_threads"))
+            # History belongs to the recipient, not just the lead key. The same
+            # number can reappear under another business name or source.
+            occupied.update(r[0] for r in db.execute("SELECT number FROM local_chats"))
+            occupied.update(resolve_contact_route(lead).whatsapp_number
+                            for lead in tasks.leads.list_leads()
+                            if lead["lifecycle"].get("last_contacted_at")
+                            or lead["lifecycle"]["status"] in {"contacted", "awaiting_response", "responded", "proposal_sent", "negotiating", "won", "lost"})
             occupied.update(resolve_contact_route(r["lead"]).whatsapp_number for r in tasks.leads.list_queue())
         cycle_queued = db.execute("SELECT count(*) FROM agency_candidates WHERE cycle_id=? AND explanation LIKE '%Na fila de contato'", (cycle["id"],)).fetchone()[0]
         # Strong evidence first, so the best candidates use the limited queue.
@@ -263,6 +270,8 @@ class Director:
 
     def tick(self, tasks, settings, now):
         self.measured = None
+        from .managed_sites import advance
+        advance(tasks)
         if tasks.agency_paused():
             return
         try:
@@ -288,9 +297,7 @@ class Director:
                 with tasks.transaction():
                     db.execute("UPDATE agency_cycles SET state='failed',note='Abra a pesquisa no Autopilot para revisar.' WHERE id=?", (pending["id"],))
             return
-        from .managed_sites import advance
         self.working="studio"
-        advance(tasks)
         prepare_preview(tasks, lambda: setattr(self, "working", "studio"))
         self.working = None
         for row in db.execute("SELECT spec FROM agency_missions WHERE state='active' ORDER BY created_at").fetchall():

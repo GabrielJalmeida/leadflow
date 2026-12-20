@@ -355,18 +355,14 @@ class LocalQueue:
             or self.tasks.leads.get_proposal(key)
         ):
             return self.stop(chat["number"])
-        from .managed_sites import prepare
-        from .production_files import InvalidArtifact
-
-        self.db.execute("SAVEPOINT build_site")
-        try:
-            prepare(self.tasks, key, chat["number"], services, mid)
-        except (TaskConflict, InvalidArtifact, ValueError):
-            self.db.execute("ROLLBACK TO build_site")
-            return self.stop(chat["number"])
-        finally:
-            self.db.execute("RELEASE build_site")
-        self.stop(chat["number"], "building")
+        # Old offers used to authorize a public deployment before payment.
+        # Keep their explicit acceptance, but use the current human handoff.
+        number = chat["number"]
+        self.db.execute("INSERT OR IGNORE INTO local_sales(number) VALUES(?)", (number,))
+        attention.record(self.db, number, "purchase", mid,
+                         "Aceite de oferta anterior. Assuma o fechamento; publicação automática desativada.",
+                         services)
+        return local_sales.handoff(self, chat, ACCEPT + services, mid, services)
 
     def receive(self, number, body, mid, at):
         chat = self.db.execute(

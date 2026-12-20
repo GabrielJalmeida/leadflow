@@ -1,5 +1,6 @@
 from contextlib import closing
 import os
+import json
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -13,6 +14,7 @@ from leadflow_agent.config import Settings
 from leadflow_agent.local_installation import (
     InstallationError, InstallationPaths, activate_pending_data, cancel_data_change,
     copy_database, create_backup, runtime_config, schedule_data_change, sqlite_metadata,
+    adopt_desktop_database,
     stored_credentials, update_credential,
 )
 from leadflow_agent.search_service import SearchRequest, execute_search
@@ -58,6 +60,28 @@ class InstallationPhaseTests(unittest.TestCase):
             with closing(sqlite3.connect(path)) as connection:
                 self.assertEqual([row[0] for row in connection.execute("SELECT label FROM supplemental_test")], items)
         self.assertEqual(sqlite_metadata(backup)["schema"], DB_SCHEMA_VERSION)
+
+    def test_existing_database_selection_precedes_legacy(self):
+        original = self.seed_database()
+        legacy = self.paths.root / "operacao-147-nova.db"
+        copy_database(original, legacy)
+        self.paths.config.write_text('{"database": '+json.dumps(str(original))+'}')
+        adopt_desktop_database(self.paths)
+        self.assertEqual(Path(Settings.load().db_path), original)
+        self.assertTrue(legacy.is_file())
+
+    def test_restore_copy_pauses_without_altering_backup(self):
+        original = self.seed_database()
+        with closing(sqlite3.connect(original)) as db, db:
+            db.execute("INSERT INTO app_settings(key,value_json) VALUES('agency_paused','false')")
+            db.execute("INSERT INTO app_settings(key,value_json) VALUES('contact_cap','7')")
+        backup = create_backup(self.paths, original)
+        schedule_data_change(self.paths, mode="restore", path=str(backup))
+        restored = activate_pending_data(self.paths, original, max_schema=DB_SCHEMA_VERSION)
+        for path, paused in ((original, "false"), (backup, "false"), (restored, "true")):
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("SELECT value_json FROM app_settings WHERE key='agency_paused'").fetchone()[0], paused)
+                self.assertEqual(db.execute("SELECT value_json FROM app_settings WHERE key='contact_cap'").fetchone()[0], "7")
 
     def test_cancel_invalid_copy_and_explicit_override(self):
         original = self.seed_database()

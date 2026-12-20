@@ -267,6 +267,11 @@ def adopt_desktop_database(paths: InstallationPaths) -> None:
         config = runtime_config(paths)
         if config.get("desktop_database_adopted") or config.get("pending_data"):
             return
+        # Never replace an explicitly selected database, even if unavailable.
+        if config.get("database") or paths.database.is_file():
+            config["desktop_database_adopted"] = True
+            _save_config(paths, config)
+            return
         legacy = [paths.root / name for name in
                   ("operacao-147-nova.db", "operacao-146-7b3c.db", "producao.db")]
         existing = [path for path in legacy if path.is_file() and path.stat().st_size]
@@ -328,6 +333,14 @@ def activate_pending_data(paths: InstallationPaths, database: Path, *, max_schem
             if sqlite_metadata(source)["schema"] > max_schema:
                 raise InstallationError("A base foi criada em uma versão mais recente do LeadFlow.")
             new_database = source if mode == "select" else copy_database(source, folder / f"leadflow-{uuid4().hex[:10]}.sqlite3")
+        # A switched/restored database can contain active missions and old
+        # outbound jobs. Require explicit resumption; do not replay on startup.
+        if mode != "new":
+            with closing(sqlite3.connect(new_database)) as target_db, target_db:
+                target_db.execute("""CREATE TABLE IF NOT EXISTS app_settings (
+                    key TEXT PRIMARY KEY, value_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+                target_db.execute("INSERT OR REPLACE INTO app_settings(key,value_json) VALUES('agency_paused','true')")
         config["previous_database"] = str(database)
         config["database"] = str(new_database)
         config["desktop_database_adopted"] = True

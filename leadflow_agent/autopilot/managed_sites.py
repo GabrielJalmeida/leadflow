@@ -1,4 +1,4 @@
-"""One public ZIP per explicit customer order. No domain purchase or DNS access."""
+"""Private sales drafts, preview transport helpers and legacy publication quarantine."""
 
 from hashlib import sha256
 from io import BytesIO
@@ -186,91 +186,27 @@ def complete(tasks, item, url):
 
 
 def advance(tasks):
-    token = token_value()
-    if not token or tasks.agency_paused():
-        return
+    """Quarantine final-publication jobs from old releases, without network calls.
+
+    Do not delete or revoke remote sites: previous deployment outcomes may be
+    unknown. Preserve artifacts, historic payment records and remote IDs.
+    The independent preview publisher does not use this path.
+    """
+    from . import attention
     db = tasks.conn
     with tasks.transaction():
-        item = db.execute("""SELECT s.*,a.content,a.sha256,c.number FROM managed_sites s
-            JOIN production_artifacts a ON a.request_id=s.job AND a.version=s.version
-            JOIN production_requests p ON p.id=s.job
-            JOIN local_chats c ON c.lead_key=s.lead_key JOIN commercial_orders o ON o.lead_key=s.lead_key
-            JOIN leads l ON l.lead_key=s.lead_key
-            WHERE s.state IN ('prepared','created','checking') AND c.state='building'
-            AND o.contact_state='interested' AND o.payment_state='none' AND a.decision='approve'
-            AND p.state='approved' AND l.lifecycle_status NOT IN ('ignored','hidden','lost')
-            AND (s.state!='checking' OR s.updated<=unixepoch()-10)
-            ORDER BY s.updated,s.created LIMIT 1""").fetchone()
-        if not item:
-            return
-        key = item["lead_key"]
-        state = item["state"]
-        if (
-            not re.fullmatch("lf-[0-9a-f]{20}", item["slug"])
-            or sha256(item["content"]).hexdigest() != item["sha256"]
-        ):
-            db.execute(
-                "UPDATE managed_sites SET state='error',note='Integridade inválida' WHERE lead_key=?",
-                (key,),
-            )
-            return
-        db.execute(
-            "UPDATE managed_sites SET state='working',updated=unixepoch() WHERE lead_key=?",
-            (key,),
-        )
-    url = "https://" + item["slug"] + ".netlify.app/"
-    try:
-        if state == "prepared":
-            ident = api(
-                token,
-                "sites",
-                json.dumps({"name": item["slug"], "force_ssl": True}).encode(),
-                "application/json",
-            )
-            with tasks.transaction():
-                db.execute(
-                    "UPDATE managed_sites SET site=?,state='created' WHERE lead_key=? AND state='working'",
-                    (ident, key),
-                )
-        elif state == "created":
-            if not re.fullmatch("[A-Za-z0-9-]{1,100}", item["site"]):
-                raise ValueError()
-            ident = api(
-                token,
-                "sites/" + item["site"] + "/deploys",
-                item["content"],
-                "application/zip",
-            )
-            with tasks.transaction():
-                db.execute(
-                    "UPDATE managed_sites SET deploy=?,state='checking' WHERE lead_key=? AND state='working'",
-                    (ident, key),
-                )
-        else:
-            ok = verify(url, item["content"])
-            with tasks.transaction():
-                if (
-                    not ok
-                    or not db.execute(
-                        "SELECT 1 FROM local_chats WHERE lead_key=? AND state='building'",
-                        (key,),
-                    ).fetchone()
-                ):
-                    raise ValueError()
-                complete(tasks, item, url)
-    except Exception:
-        # Only read-only verification may be retried. Never duplicate a POST.
-        retry = state == "checking" and item["attempts"] < 29
-        with tasks.transaction():
-            db.execute(
-                "UPDATE managed_sites SET state=?,attempts=attempts+1,note=? WHERE lead_key=? AND state='working'",
-                (
-                    "checking" if retry else "uncertain",
-                    "Verificando HTTPS" if retry else "Publicação sem confirmação",
-                    key,
-                ),
-            )
-
+        note = ("Publicação final legada interrompida. Confira o estado da hospedagem "
+                "e assuma o fechamento; nenhum novo envio ou publicação automática.")
+        rows = db.execute("""SELECT s.*,c.number FROM managed_sites s
+            LEFT JOIN local_chats c ON c.lead_key=s.lead_key
+            WHERE s.state IN ('prepared','created','checking','working','uncertain')
+            AND coalesce(s.note,'')!=?""", (note,)).fetchall()
+        for row in rows:
+            db.execute("UPDATE managed_sites SET state='uncertain',note=? WHERE lead_key=?", (note,row["lead_key"]))
+            if row["number"]:
+                db.execute("UPDATE local_chats SET state='human' WHERE number=? AND state='building'", (row["number"],))
+                db.execute("UPDATE local_messages SET state='cancelled',processed=unixepoch() WHERE number=? AND state='queued'", (row["number"],))
+                attention.record(db, row["number"], "purchase", "legacy:"+row["acceptance"], note)
 
 def site_form(name, key, number, services, revision=1, *, brief=None):
     from .sales_brief import category

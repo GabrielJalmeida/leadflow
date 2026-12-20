@@ -1,3 +1,11 @@
+### C0–C1 — Candidata Alpha 0.2.0a10 · 20/12/2026
+
+- A base explicitamente selecionada nunca é substituída pela detecção de bancos legados. Troca/restauração exige retomada explícita da agência; backup e histórico são preservados.
+- Publicação final automática de ofertas antigas interrompida: aceite gera fechamento humano; registros legados pendentes ficam preservados para conciliação. A publicação de prévias aprovadas permanece independente.
+- Triagem automática não reinsere números já vinculados ao WhatsApp local ou registrados no histórico de contatos. Mantidas as exigências de identidade, ausência investigada de site, rota e autorização.
+- Testes simulados de três missões, meta de dez cada, cotas, falha de provedor, recuperação e execução do servidor sem navegador. Veja [relatório C0–C1](docs/CONCLUSAO_C0_C1.md).
+- SQLite continua no esquema 28; sem mudança de integração/credenciais/QR. Validação no Windows e com contas reais ainda pendente.
+
 ### v14.12 — Publicação do código-fonte no GitHub · 19/12/2026
 
 - README atualizado na apresentação original; publicação limpa do fonte, testes e documentação atual.

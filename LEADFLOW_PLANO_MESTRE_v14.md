@@ -148,3 +148,8 @@ Para alertas antigos da v14.11 e os novos, o operador pode escolher explicitamen
 ## Publicação do código no GitHub
 
 A edição pública mantém a v14.12, os testes, as licenças e o plano atual. Não inclui dados locais, configurações privadas, builds ou históricos de entrega redundantes. As vinte imagens de pesquisa de terceiros foram substituídas por vinte pranchas ilustrativas originais; o catálogo é autocontido. O limiar de qualidade e fluxo de aprovação permanecem inalterados.
+
+
+## Registro de conclusão C0–C1 — 20/12/2026
+
+Candidata Alpha 0.2.0a10, baseada na v14.12 e na calibração de skills C3. O objetivo vigente é estabilizar o fluxo atual antes de ampliar o produto. C0/C1 foram implementadas e exercitadas em ambiente isolado; confirmação do Windows, sessões e três missões reais permanece pendente. A01 corrigido, seleção/restauração do banco protegida e deduplicação por histórico de contato. Sem nova migração, integração ou alteração de oferta/cotas. Próxima porta de engenharia: C2 (entrada de novos interessados, negociação e handoff), condicionada ao plano de validação. Consultar [registro C0–C1 e casos de aceitação](docs/CONCLUSAO_C0_C1.md). Não declarar Beta antes de C0–C5.

@@ -13,7 +13,7 @@
 ![Architecture](https://img.shields.io/badge/architecture-local--first-informational)
 ![BYOK](https://img.shields.io/badge/providers-BYOK-blueviolet)
 
-**Current version:** `v0.2.0-alpha.9 / LeadFlow v14.12` (`0.2.0a9` package version)
+**Candidate version:** `v0.2.0-alpha.10 / C0–C1 stabilization` (`0.2.0a10` package version; Alpha validation, not Beta)
 
 **Current focus:** local agent-driven digital agency, evidence-based prospecting, WhatsApp recovery and quality-gated site previews
 
@@ -115,7 +115,9 @@ Agent Office 3D is adapted from [Vitor Menoli's open-source project](https://git
 
 ## Latest improvements
 
-This update consolidates the v14 series and especially v14.12:
+C0–C1 stabilization protects the selected database, pauses restored or switched data, prevents repeated automatic queueing for linked recipients, and transfers legacy purchase acceptances to human closing instead of publishing a final site. No new integration or schema. See [C0–C1 validation](docs/CONCLUSAO_C0_C1.md).
+
+The v14 series, especially v14.12, already includes:
 
 1. **WhatsApp recovery:** a proven pre-dispatch lookup failure is retried up to three times with minimum waits of 30 and 90 seconds. Exact phone/LID mapping and recent proven inbound routes are supported. Uncertain delivery or mismatched identity is never retried automatically.
 2. **Return to the agent:** a valid inbound message can recover a lookup-held conversation. After an authorized manual contact, use **Devolver atendimento ao agente**. Explicit human takeover, refusal, withdrawn consent and purchase intent remain protected.
@@ -149,7 +151,7 @@ Traditional lead scrapers often optimize for quantity. LeadFlow is being built a
 
 ## Project status
 
-LeadFlow is a **local-first alpha** with a React/TypeScript workspace, local FastAPI API and Windows packaging workflow. The current source is v14.12 (Python package 0.2.0a9), including the agent office, local QR and official Cloud API integration, authorized contact automation, sales agent, quality review and Netlify preview delivery. The latest test report covers simulated transport and provider scenarios; it does not verify the user's live WhatsApp, Gemini or Netlify credentials or a newly built Windows executable.
+LeadFlow is a **local-first alpha** with a React/TypeScript workspace, local FastAPI API and Windows packaging workflow. This candidate is based on v14.12 (Python package 0.2.0a10), including the agent office, local QR and official Cloud API integration, authorized contact automation, sales agent, quality review and Netlify preview delivery. The latest test report covers simulated transport and provider scenarios; it does not verify the user's live WhatsApp, Gemini or Netlify credentials or a newly built Windows executable.
 
 The validation work exists to answer two separate questions:
 
@@ -626,7 +628,7 @@ See `frontend/package.json` for the exact frontend dependency set.
 
 ### Windows desktop
 
-1. Look for the portable Windows x64 ZIP in [GitHub Releases](https://github.com/GabrielJalmeida/leadflow/releases). The latest source is v14.12; a newly verified executable is not claimed. You can build it from source using the command below.
+1. Look for the portable Windows x64 ZIP in [GitHub Releases](https://github.com/GabrielJalmeida/leadflow/releases). This branch is the C0–C1 Alpha candidate; a newly verified executable is not claimed. You can build it from source using the command below.
 2. Extract the whole ZIP. Keep `_internal` next to `LeadFlow.exe` and open the executable.
 3. Open **Configurações → Provedores e backup** to configure your providers and check which database is active.
 
