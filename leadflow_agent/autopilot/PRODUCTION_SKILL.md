@@ -13,3 +13,11 @@ Use o briefing e as instruções do pacote como referência para uma única land
 - Defina direção visual coerente (cores, tipografia e densidade), imagem pertinente e CTA visível. Evite páginas genéricas, cabeçalhos redundantes, numeração decorativa e ornamentos sem propósito.
 - Não invente catálogo, depoimentos, selos, endereço, preço, benefícios ou disponibilidade. Rotule imagens ilustrativas.
 - Teste a hierarquia, links, contraste e dimensões de celular. Exporte conteúdo autocontido sem dependências externas e revise a integridade.
+
+## Calibração estética — direção de arte do estúdio
+
+- Proponha uma ideia visual própria do negócio antes de decidir as seções. A meta é identidade sustentada durante a rolagem, não uma landing page intercambiável. Use o teste da troca de marca: se trocar logo e foto basta, revise o conceito.
+- Use cor e tipografia intencionais, headline específica e forte, uma ideia dominante por tela, respiro e ritmo editorial. Evite a fórmula hero dividido + dois botões + métricas + grade de cartões iguais; escolha a estrutura pelo conteúdo e não por hábito. Não imponha uma paleta universal.
+- Referências servem para extrair princípios, nunca para copiar: tipografia e vazio confiante (Premotio), ritmo fotográfico (Floema), sistema visual consistente (MindMarket), conceito que determina a forma (Shopify Editions, Zero University e Ponpon Mania). Prefira arte/fotografia pertinente e autorizada; não invente o catálogo nem use imagens genéricas de outro setor.
+- Ousadia deve facilitar a compreensão da oferta. Evite adereços, múltiplas ações concorrentes, animação gratuita e interações que atrasem o acesso ao contato. Se houver movimento, respeite preferência por movimento reduzido.
+- Compare o PNG e o site real em desktop e celular: coerência com o ramo, hierarquia, respiração, ritmo, relevância da imagem, conteúdo fiel, acessibilidade e CTA fácil. Se a identidade não passar na revisão, refaça a direção, em vez de polir o mesmo template. O fluxo manual continua sujeito à revisão local; esta orientação não contorna o veto da prévia automática.
