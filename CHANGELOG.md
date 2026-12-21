@@ -1,3 +1,17 @@
+### C4 — Correção de revisão Alpha 0.2.0a13 · 20/12/2026
+
+- Produção recebe parecer integral, notas, problemas e plano real de revisões anteriores, inclusive nova rodada manual.
+- Bloqueia repetição de composição recusada, remove imagem incompatível e oferece três composições distintas mesmo sem foto.
+- Referências internas são usadas para princípios; sem criação automática de fotos inexistentes. Mesma régua de aprovação, banco 28 e sessão QR.
+- Registro: [C4 revisão](docs/C4_REVISAO_PRODUCAO.md).
+
+### C4 — Correção pontual Alpha 0.2.0a12 · 20/12/2026
+
+- Corrigida a serialização do esquema enviado ao Gemini: o campo de tipografia `type` agora preserva seu objeto de esquema e enumeração.
+- Requisição HTTP 400 interrompe imediatamente a revisão, com alerta da etapa e retomada manual; não repete seis requisições inválidas.
+- Preservado o veto independente, a publicação somente após aprovação e o envio conjunto de imagem e link. Nenhuma mudança em banco, sessão QR, configuração ou interface.
+- Testes de regressão exercitam o cliente HTTP real com respostas simuladas para os dois estágios; detalhes em `docs/C4_HTTP400.md`.
+
 ### C2–C3 — Candidata Alpha 0.2.0a11 · 20/12/2026
 
 - Atendimento receptivo local de pedidos comerciais explícitos, inclusive sem missão de busca; proteção de números, opt-outs e dados provisórios.

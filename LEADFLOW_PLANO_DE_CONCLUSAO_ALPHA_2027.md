@@ -261,3 +261,14 @@ Backlog congelado: multiempresa/SaaS/login, assinaturas/comissão/licenças, pag
 - S: 401 Python aprovados, 1 skip; 15 Node aprovados, 1 skip; build web aprovado. T17: script reproduzível para três nichos e seis capturas em Chromium na CI. W/P: falta validar o segundo celular, áudio real, abertura de link verificado no celular, qualidade humana de três páginas reais, reinício e missões reais; não simular conclusão de vendas nem tratar resultado técnico como Beta.
 - CI C2/C3: [execução 50697829762](https://github.com/GabrielJalmeida/leadflow/actions/runs/50697829762), commit de código testado `2a9545036ee799e4825e2aa2f3d7c2b3229e3e02`, todos os passos aprovados, incluindo smoke UI e as seis capturas T17 de três ramos (confeitaria, barbearia, oficina). Artefato: [preview-evidence-c3](https://github.com/GabrielJalmeida/leadflow/actions/runs/50697829762/artifacts/17394952406). Disponível também no ZIP. Chromium local foi tentado mas a política do sandbox impediu abertura do socket; evidência visual veio exclusivamente da CI.
 - Inspeção visual automatizada/assistida das capturas: imagens dos nichos corretos, títulos e CTA legíveis, ausência de cortes evidentes; ainda há composição repetitiva em alguns blocos e espaço ocioso no banner da confeitaria. Não equivalem a nota humana >=8/10, nem a parecer real do Gemini. A aceitação humana de três demonstrações reais é parte explícita do gate C3.
+
+### Registro C4 — 20/12/2026 · Alpha 0.2.0a12
+- Defeito real relatado: seis tentativas de prévia no laboratório sem aprovação, HTTP 400 do Gemini.
+- Reprodução técnica: nome de campo `type` em `Design` corrompido na conversão do esquema REST. Corrigido; HTTP 400 agora bloqueia após a primeira rejeição e identifica a etapa. Veto independente, imagem + link, banco 28 e configurações preservados.
+- Regressão: 403 testes Python aprovados (1 skip DPAPI Windows), 15 Node aprovados (1 skip), wheel a12 gerado. Testes na fronteira HTTP com transporte e provedores simulados; sem confirmação ao vivo do Gemini/Netlify/WhatsApp.
+- Repetir a prévia do laboratório pela ação Revisar novamente e confirmar imagem + link no segundo celular. C4 continua aberta, nenhuma progressão para Beta. Detalhamento: `docs/C4_HTTP400.md`.
+
+### Registro C4 — 20/12/2026 · Alpha 0.2.0a13
+- Reteste a12 comprovou que o Gemini já gera parecer, mas repetiu críticas de foto de escritório e estrutura para artesanato.
+- Corrigidos truncamento do parecer enviado à produção, ausência de contexto de plano, foto genérica para nicho desconhecido e colapso da composição sem foto. Novas tentativas aplicam variação material e preservam histórico explícito de revisão manual; veto inalterado.
+- Sem nova integração ou migração. Nenhuma aprovação visual real inferida. C4 continua aberta; retestar a última prévia no laboratório. Detalhamento: `docs/C4_REVISAO_PRODUCAO.md`.

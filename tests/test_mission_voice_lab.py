@@ -948,3 +948,178 @@ def test_slow_preview_does_not_block_second_chat(lab,monkeypatch):
         release.set()
         if b.production_worker: b.production_worker.join(5)
     assert not b.production_worker.is_alive()
+
+
+@pytest.mark.parametrize("role", ["design", "quality"])
+def test_quality_http400_contract_and_retry(lab, monkeypatch, role):
+    """Exercise the real JSON HTTP boundary instead of replacing generate()."""
+    import json
+    from leadflow_agent.autopilot import local_wa, preview_quality as qa, preview_hosting, managed_sites
+    from leadflow_agent.http import HTTPError
+    real_generate=qa.generate
+    render=quality_mocks(monkeypatch)
+    fake_generate=qa.generate
+    monkeypatch.setattr(qa,"generate",real_generate)
+    calls=[]; sent_payloads=[]; posts=[]
+    fail=True
+
+    def assert_schema(node):
+        assert isinstance(node,dict)
+        assert node["type"] in {"STRING","INTEGER","BOOLEAN","ARRAY","OBJECT"}
+        if "properties" in node:
+            assert node["type"]=="OBJECT"
+            assert set(node["required"])==set(node["properties"])
+            for child in node["properties"].values():
+                assert_schema(child)
+        if "items" in node:
+            assert node["type"]=="ARRAY"
+            assert_schema(node["items"])
+
+    def post(self,url,*,payload,headers):
+        cfg=payload["generationConfig"]
+        assert cfg["responseMimeType"]=="application/json"
+        schema=cfg["responseSchema"]
+        assert_schema(schema)
+        current="design" if "headline" in schema["properties"] else "quality"
+        assert set(schema["properties"])==set((qa.Design if current=="design" else qa.Review).model_fields)
+        if current=="design":
+            assert schema["properties"]["type"]=={"type":"STRING","enum":["serif","sans"]}
+            assert schema["properties"]["items"]["minItems"]=="1"
+        parts=payload["contents"][0]["parts"]
+        assert sum("inlineData" in p for p in parts)==(2 if current=="design" else 4)
+        calls.append(current)
+        if fail and current==role:
+            raise HTTPError("private provider details",status_code=400,detail={"secret":"never persist"})
+        output=fake_generate(Settings(),current,schema,parts)
+        return {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":json.dumps(output)}]}}]}
+
+    monkeypatch.setattr(qa.JsonHttpClient,"post_json",post)
+    monkeypatch.setattr(managed_sites,"token_value",lambda:"fake")
+    monkeypatch.setattr(managed_sites,"api",lambda *a:posts.append(a[1]) or "fake-id")
+    monkeypatch.setattr(managed_sites,"verify",lambda *a:True)
+    b=local_wa.Bridge(); b.paused=False
+    def transport(path,data):
+        if path=="render-preview": return render()
+        if path=="send":
+            sent_payloads.append(data)
+            return {"id":"verified-out"}
+        return {}
+    monkeypatch.setattr(b,"call",transport)
+    with lab.tasks.transaction():
+        preview_hosting.configure(lab.db,True)
+        lab.test(NUMBER,commercial=True); sent(lab)
+        inbound(lab,"Quero uma prévia, vendo ursinhos de pelúcia",1901)
+    b.tick(OWNER)
+    expected=["design"] if role=="design" else ["design","quality"]
+    assert calls==expected
+    row=lab.db.execute("SELECT * FROM local_preview_quality").fetchone()
+    assert row["state"]=="rejected" and row["attempt"]==1
+    assert "HTTP 400" in row["note"] and "private" not in row["note"]
+    assert not posts and not sent_payloads
+    assert lab.db.execute("SELECT 1 FROM local_attention WHERE kind='quality'").fetchone()
+    with lab.tasks.transaction():
+        lab.db.execute("UPDATE local_preview_quality SET retry_at=0")
+    b.tick(OWNER)
+    assert calls==expected  # no automatic retry even when retry_at elapsed
+    fail=False
+    b.view={"state":"ready","owner":OWNER,"qr":""}
+    monkeypatch.setattr(local_wa,"bridge",b)
+    assert local_wa.quality_retry(local_wa.QualityRetry(job=row["job"]))=={"ok":True}
+    b.tick(OWNER)
+    assert calls==expected+["design","quality"]
+    assert len(posts)==2 and len(sent_payloads)==1
+    assert sent_payloads[0]["approved_image"] and "https://lf-preview-" in sent_payloads[0]["text"]
+
+
+def test_quality_artisan_revisions_change_actually_rendered_layout_and_keep_full_critique(lab,monkeypatch):
+    """Regression for C4: same producer plan, repeated valid critical review."""
+    import json
+    import re
+    from leadflow_agent.autopilot import local_wa, preview_quality as qa, managed_sites, preview_hosting
+    render=quality_mocks(monkeypatch)
+    original=qa.generate
+    feedback="A composição é cópia estrutural. "+"A hierarquia precisa representar o negócio. "*15+"RETIRE A FOTO DE ESCRITÓRIO E MUDE A COMPOSIÇÃO."
+    assert len(feedback)>500 and len(feedback)<1600
+    plans=[]; audits=[]; htmls=[]; deliveries=[]; posts=[]
+    approved=False
+    def generate(settings,role,schema,parts):
+        context=json.loads(parts[0]["text"])
+        value=original(settings,role,schema,parts)
+        if role=="design":
+            plans.append(context)
+            assert context["renderer"]["photo_available"] is False
+            assert "artesanato" in context["briefing"]["business"].casefold()
+            # Producer disregards all feedback; runtime must enforce progression.
+            value.update(layout="editorial",palette="segment",type="serif",photo=True)
+        else:
+            audits.append(context["applied_design"])
+            if not approved:
+                value.update(verdict="reject",aesthetic=6,composition=65,relevance=60,
+                    critique=feedback,issues=["Foto de escritório inadequada","Composição copiada"])
+        return value
+    monkeypatch.setattr(qa,"generate",generate)
+    monkeypatch.setattr(managed_sites,"token_value",lambda:"fake")
+    monkeypatch.setattr(managed_sites,"api",lambda *a:posts.append(a[1]) or "id")
+    monkeypatch.setattr(managed_sites,"verify",lambda *a:True)
+    bridge=local_wa.Bridge(); bridge.paused=False
+    def transport(path,data):
+        if path=="render-preview":
+            htmls.append(data["html"])
+            assert "<img " not in data["html"]
+            assert 'no-photo' in data["html"]
+            return render()
+        if path=="send":
+            deliveries.append(data)
+            return {"id":"approved-out"}
+        return {}
+    monkeypatch.setattr(bridge,"call",transport)
+    with lab.tasks.transaction():
+        preview_hosting.configure(lab.db,True)
+        lab.test(NUMBER,commercial=True);sent(lab)
+        inbound(lab,"Quero uma prévia. Eu vendo artesanato.",2200)
+    for _ in range(2):
+        bridge.tick(OWNER)
+        with lab.tasks.transaction():
+            lab.db.execute("UPDATE local_preview_quality SET retry_at=0")
+    assert len(htmls)==2 and not deliveries and not posts
+    assert plans[1]["previous_critique"]==feedback
+    assert plans[1]["previous_reviews"][0]["review"]["issues"]==["Foto de escritório inadequada","Composição copiada"]
+    assert plans[1]["previous_reviews"][0]["design"]==audits[0]
+    assert audits[0]["layout"]!=audits[1]["layout"] and all(not v["photo"] for v in audits)
+    assert htmls[0]!=htmls[1]
+    assert all('data:image/jpeg;base64,' not in h for h in htmls)
+    assert all(a["layout"] in re.search(r'<body class="([^"]+)"',h)[1].split() for a,h in zip(audits,htmls))
+    old=lab.db.execute("SELECT job FROM local_preview_quality").fetchone()[0]
+    bridge.view={"state":"ready","owner":OWNER,"qr":""}
+    monkeypatch.setattr(local_wa,"bridge",bridge)
+    assert local_wa.quality_retry(local_wa.QualityRetry(job=old))=={"ok":True}
+    approved=True
+    bridge.tick(OWNER)
+    assert len(plans[2]["previous_reviews"])==2
+    assert plans[2]["previous_reviews"][0]["review"]["critique"]==feedback
+    assert len({qa.visual_key(a) for a in audits})==3
+    assert len({qa.sha(h.encode()) for h in htmls})==3
+    assert len(posts)==2 and len(deliveries)==1
+    assert deliveries[0]["approved_image"] and "https://lf-preview-" in deliveries[0]["text"]
+
+
+def test_quality_photo_veto_and_layout_differ_when_photo_exists():
+    from leadflow_agent.autopilot import preview_quality as qa
+    design=qa.Design(headline="Cortes com identidade",intro="Escolha seus serviços disponíveis.",layout="split",palette="segment",type="sans",photo=True,items=["Cortes"],differential="")
+    past={"verdict":"rejected","design":design.model_dump(),"review":{
+        "aesthetic":6,"composition":64,"relevance":60,"issues":["Foto inadequada"],"critique":"Mude a composição e retire a foto."}}
+    revised=qa.revise_design(design,[past],True)
+    assert not revised.photo and revised.layout!="split"
+    again=qa.revise_design(design,[{**past,"design":revised.model_dump()},past],True)
+    assert again.layout!=revised.layout and not again.photo
+    assert qa.visual_key(again.model_dump()) not in {qa.visual_key(v) for v in (design.model_dump(),revised.model_dump())}
+
+
+def test_quality_artisan_photo_cannot_fall_back_to_office_even_if_model_asks():
+    from leadflow_agent.autopilot import site_delivery, managed_sites, preview_hosting
+    name="Ateliê Aurora"; form=managed_sites.site_form(name,"test",NUMBER,"Peças de artesanato")
+    assert form.category=="professional" and site_delivery.studio_photo(name,form) is None
+    for layout in ("split","editorial","banner"):
+        html=site_delivery.page(name,form,demo=True,design={"layout":layout,"palette":"warm","type":"serif","photo":True})
+        assert f'class="professional {layout} studio no-photo"' in html
+        assert "<img " not in html and preview_hosting.safe_demo(html,NUMBER)

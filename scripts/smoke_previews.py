@@ -1,4 +1,4 @@
-"""Offline, repeatable browser evidence for three niches; no Gemini/Netlify/WhatsApp."""
+"""Offline browser evidence, including three distinct artisan revision layouts."""
 import json
 import os
 from pathlib import Path
@@ -26,6 +26,13 @@ CASES = [
           headline="Cuidado com seu veículo em cada revisão",
           intro="Manutenção preventiva, troca de óleo e freios. Consulte a equipe sobre os serviços."))
 ]
+# Same briefing, but explicitly distinct structures without incompatible stock art.
+for layout in ("split","editorial","banner"):
+    CASES.append(("professional","Ateliê Aurora","Peças de artesanato\nTrabalhos sob encomenda",
+        "Artesanato","Produção artesanal",
+        dict(layout=layout,palette="warm",type="serif",photo=False,
+             headline="Artesanato feito com atenção aos detalhes",
+             intro="Conheça as peças de artesanato e consulte as opções para encomenda.")))
 # Same deterministic technical checks used in connector. Check the exact
 # rendered page, not a separately generated illustration.
 METRICS = """() => {
@@ -55,20 +62,29 @@ with sync_playwright() as pl:
         form=form.model_copy(update={"headline":design["headline"],"intro":design["intro"]})
         html=page(name,form,demo=True,design=design)
         assert safe_demo(html,number) and "noindex" in html
-        (out/(category+".html")).write_text(html,encoding="utf8")
+        case_id=category+"-"+design["layout"] if category=="professional" else category
+        (out/(case_id+".html")).write_text(html,encoding="utf8")
         p=context.new_page()
         checks=[]
         for width in (1080,390):
             p.set_viewport_size({"width":width,"height":780})
             p.set_content(html,wait_until="load")
-            assert p.locator("img").count()==1
+            assert p.locator("img").count()==(1 if design["photo"] else 0)
+            if category=="professional" and width==1080:
+                assert p.locator("body").evaluate("(e)=>e.classList.contains('no-photo')")
+                if design["layout"]=="split":
+                    assert p.locator(".hero-copy").evaluate("(e)=>getComputedStyle(e).display")=="grid"
+                elif design["layout"]=="editorial":
+                    assert p.locator("#servicos").evaluate("(e)=>getComputedStyle(e).display")=="grid"
+                else:
+                    assert p.locator(".hero section").evaluate("(e)=>getComputedStyle(e).textAlign")=="center"
             assert name in p.locator("header").inner_text()
             checks.append(p.evaluate(METRICS))
-            p.screenshot(path=str(out/f"{category}-{width}.jpg"),type="jpeg",quality=86,full_page=True)
+            p.screenshot(path=str(out/f"{case_id}-{width}.jpg"),type="jpeg",quality=86,full_page=True)
         assert valid_metrics(checks),(category,checks)
-        results[category]=checks
+        results[case_id]=checks
         p.close()
     browser.close()
 (out/"metrics.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf8")
 print(json.dumps(results,ensure_ascii=False))
-print("3 demonstrações fictícias; 6 capturas e verificações técnicas. Sem parecer estético humano ou Gemini.")
+print("6 demonstrações fictícias; 12 capturas e verificações técnicas. Sem parecer estético humano ou Gemini.")

@@ -821,6 +821,11 @@ def quality_retry(body: QualityRetry):
         elif row["state"] in {"rejected","blocked","pending"}:
             t.conn.execute("UPDATE local_messages SET state='cancelled' WHERE id=?",(body.job,))
             LocalQueue(t,row["owner"]).put(row["number"],"preview",row["body"])
+            new_job=t.conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            t.conn.execute("INSERT INTO local_preview_quality(job) VALUES(?)",(new_job,))
+            # Explicit lineage; do not copy approvals or count this as an attempt.
+            t.conn.execute("INSERT INTO local_preview_reviews(job,attempt,verdict,evidence) VALUES(?,0,'context',?)",
+                           (new_job,json.dumps({"retry_of":body.job})))
         else:
             raise HTTPException(409,"Revisão em andamento.")
         return {"ok":True}

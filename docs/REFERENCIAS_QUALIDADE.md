@@ -5,7 +5,7 @@ em sete segmentos. As pranchas usam as fotografias ilustrativas próprias do
 projeto, com composições, hierarquias e paletas variadas. O catálogo registra
 categoria, origem interna e SHA-256. Não são capturas de sites reais nem
 exemplos previamente aprovados pelo Gemini. O produtor e o auditor continuam
-recebendo duas referências pertinentes por tentativa, com rotação por segmento.
+recebendo duas referências por tentativa, uma do segmento quando representado e outra de segmento distinto, para comparar princípios sem repetir mecanicamente a mesma estrutura. Nichos não representados não recebem a foto de escritório como substituto. As pranchas são internas e algumas compartilham fotos ilustrativas próprias; a adequação da fotografia e a identidade da composição continuam sendo avaliadas separadamente.
 
 O arquivo ZIP local anterior continha capturas de sites de terceiros para
 pesquisa interna; elas não são redistribuídas neste repositório público.
