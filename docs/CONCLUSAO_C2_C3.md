@@ -32,3 +32,10 @@ Executados localmente: 401 testes Python aprovados, 1 skip; 15 testes Node aprov
 5. Rodar piloto C4 e gate C5 somente depois de resolver falhas P0/P1 e registrar evidência W/P da operação. C0/C1 ainda têm homologação Windows e missões reais pendentes. Não promover esta candidata para Beta.
 
 **Decisões:** entrada automática somente para manifestação comercial explícita; abertura pessoal, vaga ou numérica ambígua não é comercializada. A cota Gemini existente foi estendida à revisão em vez de criar outro controle. Não se alterou o renderizador geral nem se adicionou feature de estética não comprovada; a auditoria é mais exigente. As validações humanas continuam necessárias para confirmar a qualidade das páginas reais.
+
+
+## Resultado CI — verificado após o commit de código
+- [Execução 50697829762](https://github.com/GabrielJalmeida/leadflow/actions/runs/50697829762), commit `2a9545036ee799e4825e2aa2f3d7c2b3229e3e02`: todos os passos concluídos com sucesso (401 Python, 1 skip, 15 Node, 1 skip, build, Chromium, smoke UI, smoke prévias). Wheel local 0.2.0a11 compilada. O Chromium local foi bloqueado por operação de socket; não reproduzir isso como defeito do software.
+- T17: seis verificações completas, 1080 e 390 px. Alturas desktop/mobile: confeitaria 1960/1938, barbearia 1465/1998, oficina 1663/1997. Todas: sem overflow, um H1, nenhuma imagem/âncora quebrada, CTA e contraste aprovados. [Capturas CI](https://github.com/GabrielJalmeida/leadflow/actions/runs/50697829762/artifacts/17394952406).
+- Inspeção das capturas: fotografia pertinente, sem recorte evidente de texto; layouts conservam elementos repetitivos e o banner de confeitaria deixa espaço ocioso. Não afirmar que são sites esteticamente aprovados: demonstrações determinísticas, sem Gemini, sem julgamento humano. Manter a validação dos três exemplos reais.
+- Não há nova versão de código após o commit testado; registro de resultado é documental.

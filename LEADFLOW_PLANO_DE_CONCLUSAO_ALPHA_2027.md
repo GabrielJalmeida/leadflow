@@ -212,15 +212,15 @@ Não carregar toda a conversa em cada sessão. Este plano, o estado do último g
 | Campo | Estado atualizado |
 |---|---|
 | Versão base congelada | v14.12 / 0.2.0a9 / SQLite 28; main intacta |
-| Candidata de estabilização | Alpha 0.2.0a10, branch alpha-c0-c1-estabilizacao |
-| Commit da candidata | c41741547f83625de5a0b9ea86c877dca6579ad4 |
-| Último CI | Base main: sucesso 50541083237; candidata: execução 50695684409 iniciada, resultado a confirmar |
+| Candidata de estabilização | Alpha 0.2.0a11, branch alpha-c2-c3-atendimento-qualidade |
+| Commit de código testado | 2a9545036ee799e4825e2aa2f3d7c2b3229e3e02; base C0/C1 c41741547f83625de5a0b9ea86c877dca6579ad4 |
+| Último CI | C0/C1: sucesso 50695684409; C2/C3: sucesso 50697829762 (smoke UI + seis capturas de prévias) |
 | Validação relatada pelo dono | Agentes funcionando na versão anterior — escopo e versão instalada a registrar |
-| Gate atual | C0/C1: engenharia e S concluídos; W/P ainda pendentes |
-| Próximo caso | T01/T02 no Windows, T04–T07 com três missões reais; C2 é a próxima etapa de engenharia, sem promover Beta |
-| Achados corrigidos | A01 (legado de publicação final); seleção de banco, retomada de bases restauradas e duplicidade de destinatários |
-| Testes locais | 386 Python aprovados, 1 ignorado, 5 subtestes; 14 Node aprovados, 1 ignorado; build frontend e wheel aprovados |
-| Limitações | Chromium local ausente; DPAPI, sessão real, provedores e Windows não homologados nesta rodada |
+| Gate atual | C0–C3: engenharia e ensaios S concluídos; homologação W/P ainda pendente, não Beta |
+| Próximo caso | Homologação Windows T01/T02; missões T04–T07; laboratório e prévias T08–T22, depois C4/C5 |
+| Achados corrigidos | A01–A06 com as limitações do registro C2/C3; banco, retomada, deduplicação, inbound, produção isolada, orçamento e veto estético |
+| Testes locais | 401 Python aprovados, 1 ignorado, 5 subtestes; 15 Node aprovados, 1 ignorado; build frontend e wheel aprovados |
+| Limitações | Chromium local bloqueado pelo ambiente, smoke UI e prévias na CI Ubuntu aprovados; DPAPI, sessões externas, avaliação humana e Windows pendentes |
 | Backlog | Planos históricos preservados e funcionalidades novas congeladas |
 | Decisões a confirmar | Oferta exata, conta/canal, estado Netlify, limites e orçamento existentes — manter sem alterações automáticas |
 | Próximo release | Somente após gates; candidata Alpha isolada. Não promover a main antes da validação |
@@ -251,6 +251,7 @@ Backlog congelado: multiempresa/SaaS/login, assinaturas/comissão/licenças, pag
 - Três missões controladas: Fortaleza/oficinas 10 de 10, Recife/confeitarias 10 de 10, Belém/barbearias 6 de 10; 26 números únicos, 90 chamadas de busca reservadas (simulação), sem mensagens reais.
 - Servidor sem painel, pausa, reinício, erro de provedor e cota exercitados com dados fictícios; publicação final antiga bloqueada com alerta humano e sem rede.
 - Não estabelecer valores comerciais ou limites novos: confirmar os já configurados no computador do operador.
+- CI da candidata aprovado, job verify: https://github.com/GabrielJalmeida/leadflow/actions/runs/50695684409 (instalação de dependências, testes Python/Node, build frontend e smoke com Chromium). O pacote ZIP foi criado antes desse resultado; o registro local acompanha os testes da criação do pacote.
 
 
 ### Registro da rodada C2/C3 — 20/12/2026
@@ -258,3 +259,5 @@ Backlog congelado: multiempresa/SaaS/login, assinaturas/comissão/licenças, pag
 - Atendimento receptivo explícito sem missão ativa; referência do pedido, nenhum primeiro contato criado, não responde a conversas pessoais desconhecidas, não reabre opt-outs nem vincula números ambíguos.
 - A02 cota diária compartilhada; A03 entrada direta; A04 produção independente do transporte; A05/A06 nota estética obrigatória >=8 além das sete dimensões e evidência da revisão correspondente ao HTML/JPEG (não reutilizar parecer antigo em entrega futura). Sem alteração do contrato de pagamento.
 - S: 401 Python aprovados, 1 skip; 15 Node aprovados, 1 skip; build web aprovado. T17: script reproduzível para três nichos e seis capturas em Chromium na CI. W/P: falta validar o segundo celular, áudio real, abertura de link verificado no celular, qualidade humana de três páginas reais, reinício e missões reais; não simular conclusão de vendas nem tratar resultado técnico como Beta.
+- CI C2/C3: [execução 50697829762](https://github.com/GabrielJalmeida/leadflow/actions/runs/50697829762), commit de código testado `2a9545036ee799e4825e2aa2f3d7c2b3229e3e02`, todos os passos aprovados, incluindo smoke UI e as seis capturas T17 de três ramos (confeitaria, barbearia, oficina). Artefato: [preview-evidence-c3](https://github.com/GabrielJalmeida/leadflow/actions/runs/50697829762/artifacts/17394952406). Disponível também no ZIP. Chromium local foi tentado mas a política do sandbox impediu abertura do socket; evidência visual veio exclusivamente da CI.
+- Inspeção visual automatizada/assistida das capturas: imagens dos nichos corretos, títulos e CTA legíveis, ausência de cortes evidentes; ainda há composição repetitiva em alguns blocos e espaço ocioso no banner da confeitaria. Não equivalem a nota humana >=8/10, nem a parecer real do Gemini. A aceitação humana de três demonstrações reais é parte explícita do gate C3.
